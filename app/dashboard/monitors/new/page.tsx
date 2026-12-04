@@ -14,7 +14,7 @@ export default async function NewMonitorPage() {
       <h1>{t("monitor.new")}</h1>
       <MonitorForm
         channels={channels}
-        minInterval={limits.minIntervalSec}
+        minInterval={ctx.limits.minIntervalSec}
         initial={{
           name: "",
           type: "http",
@@ -30,7 +30,7 @@ export default async function NewMonitorPage() {
           followRedirects: true,
           ignoreTlsErrors: false,
           timeoutSec: 10,
-          intervalSec: Math.max(300, limits.minIntervalSec),
+          intervalSec: Math.max(300, ctx.limits.minIntervalSec),
           heartbeatGraceSec: 60,
           channelIds: channels.map((c) => c.id),
         }}

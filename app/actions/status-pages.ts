@@ -10,6 +10,7 @@ import { sql } from "@/lib/db";
 import { isLocale, translator } from "@/lib/i18n";
 import { getT } from "@/lib/i18n/server";
 import { limits } from "@/lib/limits";
+import { subscriberPlans } from "@/lib/plans";
 import { appUrl } from "@/lib/notify";
 import { enqueueEmail } from "@/lib/outbox";
 import { publicPageUrl } from "@/lib/statuspages";
@@ -45,12 +46,14 @@ export async function saveStatusPage(_: FormState, formData: FormData): Promise<
     if (!parsed.success) return { error: issueMessage(t, parsed.error.issues[0].message) };
     const v = parsed.data;
     const language = isLocale(formData.get("language")) ? (formData.get("language") as string) : "de";
+    // features the plan doesn't include are switched off
     const flags = {
-      hideBranding: formData.get("hideBranding") === "on",
+      hideBranding: ctx.limits.whiteLabel && formData.get("hideBranding") === "on",
       noindex: formData.get("noindex") === "on",
-      subscribersEnabled: formData.get("subscribersEnabled") === "on",
-      notifyOnDowntime: formData.get("notifyOnDowntime") === "on",
+      subscribersEnabled: ctx.limits.subscribers && formData.get("subscribersEnabled") === "on",
+      notifyOnDowntime: ctx.limits.subscribers && formData.get("notifyOnDowntime") === "on",
     };
+    if (v.customDomain && !ctx.limits.customDomain) return { error: t("billing.featureNotInPlan") };
 
     const appHost = new URL(appUrl()).hostname;
     if (v.customDomain && v.customDomain === appHost) return { error: t("err.domain") };
@@ -81,7 +84,7 @@ export async function saveStatusPage(_: FormState, formData: FormData): Promise<
     let pageId: number;
     if (id === null) {
       const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from status_pages where org_id = ${ctx.org.id}`;
-      if (count >= limits.statusPagesPerOrg) return { error: t("sp.limit", { n: limits.statusPagesPerOrg }) };
+      if (count >= ctx.limits.statusPages) return { error: t("sp.limit", { n: ctx.limits.statusPages }) };
       const [row] = await sql<{ id: number }[]>`insert into status_pages ${sql({ ...values, orgId: ctx.org.id })} returning id`;
       pageId = row.id;
       await audit(ctx, "status_page.created", { id: pageId, slug: v.slug });
@@ -128,7 +131,8 @@ export async function removeSubscriber(formData: FormData) {
 export async function subscribe(_: FormState, formData: FormData): Promise<FormState> {
   const pageId = Number(formData.get("pageId"));
   const [page] = await sql<{ id: number; title: string; slug: string; customDomain: string | null; language: "de" | "en"; subscribersEnabled: boolean }[]>`
-    select id, title, slug, custom_domain, language, subscribers_enabled from status_pages where id = ${pageId}`;
+    select p.id, p.title, p.slug, p.custom_domain, p.language, p.subscribers_enabled and o.effective_plan = any(${subscriberPlans()}::text[]) as subscribers_enabled
+    from status_pages p join orgs o on o.id = p.org_id where p.id = ${pageId}`;
   if (!page?.subscribersEnabled) return { error: "Not available" };
   const t = translator(page.language);
   const email = z.string().trim().toLowerCase().email().max(254).safeParse(formData.get("email"));

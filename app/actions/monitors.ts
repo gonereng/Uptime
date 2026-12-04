@@ -8,7 +8,6 @@ import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { closeOpenIncident } from "@/lib/incidents";
-import { limits } from "@/lib/limits";
 import type { Monitor } from "@/lib/types";
 import { issueMessage, monitorSchema, parseHeaders } from "@/lib/validation";
 import { guarded } from "./guard";
@@ -52,6 +51,10 @@ export async function saveMonitor(_: FormState, formData: FormData): Promise<For
       return { error: t("err.fixFields"), fieldErrors };
     }
     const v = parsed.data;
+    if (v.type !== "heartbeat" && v.intervalSec < ctx.limits.minIntervalSec) {
+      const msg = t("err.minInterval", { n: ctx.limits.minIntervalSec });
+      return { error: t("err.fixFields"), fieldErrors: { intervalSec: msg } };
+    }
     const isHttp = v.type === "http" || v.type === "keyword";
     const fields = {
       name: v.name,
@@ -75,7 +78,7 @@ export async function saveMonitor(_: FormState, formData: FormData): Promise<For
     let monitorId: number;
     if (id === null) {
       const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from monitors where org_id = ${ctx.org.id}`;
-      if (count >= limits.monitorsPerOrg) return { error: t("monitor.limit", { n: limits.monitorsPerOrg }) };
+      if (count >= ctx.limits.monitors) return { error: t("monitor.limit", { n: ctx.limits.monitors }) };
       const [row] = await sql<{ id: number }[]>`
         insert into monitors ${sql({
           ...fields,
@@ -129,10 +132,12 @@ export async function togglePause(formData: FormData) {
   if (!m) return;
   if (m.active) {
     await closeOpenIncident(id);
-    await sql`update monitors set active = false, status = 'paused' where id = ${id}`;
+    await sql`update monitors set active = false, status = 'paused', paused_by_plan = false where id = ${id}`;
   } else {
+    const [{ active }] = await sql<{ active: number }[]>`select count(*)::int as active from monitors where org_id = ${ctx.org.id} and active`;
+    if (active >= ctx.limits.monitors) redirect(`/dashboard/monitors/${id}?limit=1`);
     await sql`update monitors set active = true, status = 'pending', consecutive_failures = 0,
-                activated_at = now(), next_check_at = now() where id = ${id}`;
+                activated_at = now(), next_check_at = now(), paused_by_plan = false where id = ${id}`;
   }
   await audit(ctx, m.active ? "monitor.paused" : "monitor.resumed", { id, name: m.name });
   revalidatePath(`/dashboard/monitors/${id}`);

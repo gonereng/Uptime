@@ -9,6 +9,7 @@ import { sql } from "@/lib/db";
 import { isLocale, translator } from "@/lib/i18n";
 import { getT } from "@/lib/i18n/server";
 import { limits } from "@/lib/limits";
+import { cancelSubscriptionNow } from "@/lib/billing";
 import { appUrl } from "@/lib/notify";
 import { enqueueEmail } from "@/lib/outbox";
 import { guarded } from "./guard";
@@ -27,7 +28,7 @@ export async function inviteMember(_: FormState, formData: FormData): Promise<Fo
     const [{ members, invites }] = await sql<{ members: number; invites: number }[]>`
       select (select count(*)::int from memberships where org_id = ${ctx.org.id}) as members,
              (select count(*)::int from invitations where org_id = ${ctx.org.id} and expires_at > now() and email <> ${email.data}) as invites`;
-    if (members + invites >= limits.membersPerOrg) return { error: t("team.limit", { n: limits.membersPerOrg }) };
+    if (members + invites >= ctx.limits.members) return { error: t("team.limit", { n: ctx.limits.members }) };
     const [already] = await sql`
       select 1 from memberships m join users u on u.id = m.user_id where m.org_id = ${ctx.org.id} and u.email = ${email.data}`;
     if (already) return { error: t("team.alreadyMember") };
@@ -121,6 +122,8 @@ export async function acceptInvite(formData: FormData) {
              on conflict (org_id, user_id) do nothing`;
     await tx`delete from invitations where id = ${inv.id}`;
     await tx`update users set current_org_id = ${inv.orgId} where id = ${user.id}`;
+    // the invitation link was sent to this address, so it is verified
+    await tx`update users set email_verified_at = coalesce(email_verified_at, now()) where id = ${user.id}`;
   });
   await audit({ org: { id: inv.orgId }, user }, "member.joined", { email: user.email, role: inv.role });
   redirect("/dashboard");
@@ -168,6 +171,12 @@ export async function deleteOrg(_: FormState, formData: FormData): Promise<FormS
     const ctx = await requireRole("owner");
     const { t } = await getT();
     if (String(formData.get("confirm") ?? "").trim() !== ctx.org.name) return { error: t("org.deleteConfirmMismatch") };
+    try {
+      await cancelSubscriptionNow(ctx.org.id);
+    } catch (err) {
+      console.error("[billing] cancel before delete failed:", err);
+      return { error: t("billing.cancelFailed") };
+    }
     await sql`delete from orgs where id = ${ctx.org.id}`;
     await sql`update users set current_org_id = null where id = ${ctx.user.id}`;
     redirect("/dashboard");

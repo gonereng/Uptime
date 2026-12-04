@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { translator, type Locale } from "./i18n";
 import { appUrl } from "./notify";
 import { enqueueEmails } from "./outbox";
+import { subscriberPlans } from "./plans";
 
 export function publicPageUrl(p: { slug: string; customDomain: string | null }) {
   return p.customDomain ? `https://${p.customDomain}` : `${appUrl()}/s/${p.slug}`;
@@ -18,7 +19,9 @@ export async function notifySubscribers(pageIds: number[], build: (locale: Local
   const subs = await sql<{ email: string; token: string; language: Locale; title: string; slug: string; customDomain: string | null }[]>`
     select distinct on (s.email) s.email, s.token, p.language, p.title, p.slug, p.custom_domain
     from status_page_subscribers s join status_pages p on p.id = s.status_page_id
+    join orgs o on o.id = p.org_id
     where s.status_page_id in ${sql(pageIds)} and s.confirmed_at is not null and p.subscribers_enabled
+      and o.effective_plan = any(${subscriberPlans()}::text[])
     order by s.email, p.id`;
   const rows = subs.map((s) => {
     const t = translator(s.language);

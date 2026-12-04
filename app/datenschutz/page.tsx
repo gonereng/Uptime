@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LegalNotice, Operator } from "@/components/LegalNotice";
 import { PublicShell } from "@/components/PublicShell";
 import { legal, subprocessors } from "@/lib/legal";
+import { billingEnabled } from "@/lib/plans";
 
 export const metadata = { title: "Datenschutzerklärung" };
 
@@ -38,7 +39,9 @@ export default async function Datenschutz() {
         Für die Registrierung verarbeiten wir Ihre E-Mail-Adresse, ein verschlüsseltes (gehashtes) Passwort, Ihre
         Spracheinstellung und den Namen Ihrer Organisation. Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b
         DSGVO). Die Daten werden gespeichert, bis Sie Ihr Konto löschen; dies ist jederzeit in den Einstellungen möglich.
-        Dort können Sie Ihre Daten auch als JSON-Datei exportieren (Art. 15 und Art. 20 DSGVO).
+        Dort können Sie Ihre Daten auch als JSON-Datei exportieren (Art. 15 und Art. 20 DSGVO). Zur Bestätigung Ihrer
+        E-Mail-Adresse und zum Zurücksetzen des Passworts senden wir Ihnen E-Mails mit einmalig gültigen Links. Konten, deren
+        E-Mail-Adresse nicht innerhalb von 7 Tagen bestätigt wird, löschen wir automatisch.
       </p>
 
       <h2>5. Überwachungsdaten</h2>
@@ -83,6 +86,21 @@ export default async function Datenschutz() {
         {legal.email || "[LEGAL_EMAIL]"}. Sie haben außerdem das Recht, sich bei einer Datenschutz-Aufsichtsbehörde zu
         beschweren (Art. 77 DSGVO).
       </p>
+
+      {billingEnabled() && (
+        <>
+          <h2>11. Zahlungsabwicklung</h2>
+          <p>
+            Kostenpflichtige Tarife rechnen wir über Stripe ab (Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower,
+            Dublin, Irland). Zahlungsdaten (z. B. Kartennummer, IBAN) geben Sie direkt bei Stripe ein; wir erhalten sie
+            nicht. Wir übermitteln Stripe Ihre E-Mail-Adresse, den Namen Ihrer Organisation und den gewählten Tarif.
+            Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO). Rechnungsdaten bewahren wir wegen
+            gesetzlicher Aufbewahrungspflichten (§ 147 AO, § 257 HGB) bis zu 10 Jahre auf, auch nach Löschung Ihres Kontos
+            (Art. 6 Abs. 1 lit. c DSGVO). Stripe kann Daten auch in den USA verarbeiten; Grundlage sind das EU-US Data
+            Privacy Framework und Standardvertragsklauseln.
+          </p>
+        </>
+      )}
     </PublicShell>
   );
 }

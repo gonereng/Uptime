@@ -11,7 +11,7 @@ import { getT } from "@/lib/i18n/server";
 import { monitorTarget, type Incident, type Monitor } from "@/lib/types";
 import { dailyBars, downtimeWithin, uptimePercent } from "@/lib/uptime";
 
-export default async function MonitorPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MonitorPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ limit?: string }> }) {
   const ctx = await getCtx();
   const { t, locale } = await getT();
   const id = Number((await params).id);
@@ -62,8 +62,11 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
   const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const sslDays = m.sslExpiresAt ? Math.floor((m.sslExpiresAt.getTime() - Date.now()) / 86_400_000) : null;
 
+  const limitHit = (await searchParams).limit === "1";
   return (
     <>
+      {limitHit && <div className="card error-text" style={{ marginBottom: 16 }}>{t("monitor.limit", { n: ctx.limits.monitors })}</div>}
+      {m.pausedByPlan && <div className="card small" style={{ marginBottom: 16 }}>{t("billing.pausedByPlan")}</div>}
       <div className="row between">
         <div>
           <h1 style={{ marginBottom: 4 }}>

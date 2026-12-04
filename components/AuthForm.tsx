@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { login, register } from "@/app/actions/auth";
 import type { FormState } from "@/app/actions/types";
 import { useT } from "./I18nProvider";
@@ -10,13 +10,15 @@ import { SubmitButton } from "./SubmitButton";
 export function AuthForm({ mode, next, email }: { mode: "login" | "register"; next?: string; email?: string }) {
   const { t } = useT();
   const [state, action] = useActionState<FormState, FormData>(mode === "login" ? login : register, undefined);
+  // controlled, so the address survives React resetting the form after a failed attempt
+  const [emailValue, setEmailValue] = useState(email ?? "");
   const qs = next ? `?next=${encodeURIComponent(next)}` : "";
   return (
     <form action={action} className="card">
       {next && <input type="hidden" name="next" value={next} />}
       <div className="field">
         <label htmlFor="email">{t("auth.email")}</label>
-        <input id="email" name="email" type="email" autoComplete="email" defaultValue={email} required />
+        <input id="email" name="email" type="email" autoComplete="email" value={emailValue} onChange={(e) => setEmailValue(e.target.value)} required />
       </div>
       <div className="field">
         <label htmlFor="password">{t("auth.password")}</label>
@@ -29,6 +31,11 @@ export function AuthForm({ mode, next, email }: { mode: "login" | "register"; ne
           required
         />
         {mode === "register" && <div className="hint">{t("auth.passwordHint")}</div>}
+        {mode === "login" && (
+          <div className="hint">
+            <Link href="/forgot-password">{t("auth.forgot")}</Link>
+          </div>
+        )}
       </div>
       {mode === "register" && !next?.startsWith("/invite/") && (
         <div className="field">

@@ -22,7 +22,7 @@ export default async function EditMonitorPage({ params }: { params: Promise<{ id
       <h1>{t("monitor.editTitle", { name: m.name })}</h1>
       <MonitorForm
         channels={channels}
-        minInterval={limits.minIntervalSec}
+        minInterval={ctx.limits.minIntervalSec}
         initial={{
           id: m.id,
           name: m.name,

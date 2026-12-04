@@ -1,4 +1,5 @@
 import type { TFn } from "@/lib/i18n";
+import type { PlanLimits } from "@/lib/plans";
 
 export type StatusPageValues = {
   id?: number;
@@ -17,7 +18,20 @@ export type StatusPageValues = {
 };
 
 /** Server-rendered fields of the status page form (used inside ActionForm). */
-export function StatusPageFields({ v, monitors, t, appHost }: { v: StatusPageValues; monitors: { id: number; name: string }[]; t: TFn; appHost: string }) {
+export function StatusPageFields({
+  v,
+  monitors,
+  t,
+  appHost,
+  features,
+}: {
+  v: StatusPageValues;
+  monitors: { id: number; name: string }[];
+  t: TFn;
+  appHost: string;
+  features: Pick<PlanLimits, "customDomain" | "whiteLabel" | "subscribers">;
+}) {
+  const upgrade = <span className="tag">{t("billing.teamOnly")}</span>;
   return (
     <>
       {v.id && <input type="hidden" name="id" value={v.id} />}
@@ -73,26 +87,31 @@ export function StatusPageFields({ v, monitors, t, appHost }: { v: StatusPageVal
       </div>
       <div className="field">
         <label className="checkbox">
-          <input type="checkbox" name="hideBranding" defaultChecked={v.hideBranding} /> {t("sp.hideBranding")}
+          <input type="checkbox" name="hideBranding" defaultChecked={v.hideBranding} disabled={!features.whiteLabel} /> {t("sp.hideBranding")}{" "}
+          {!features.whiteLabel && upgrade}
         </label>
         <label className="checkbox">
           <input type="checkbox" name="noindex" defaultChecked={v.noindex} /> {t("sp.noindex")}
         </label>
       </div>
 
-      <h2>{t("sp.customDomain")}</h2>
+      <h2>
+        {t("sp.customDomain")} {!features.customDomain && upgrade}
+      </h2>
       <div className="field">
-        <input id="customDomain" name="customDomain" type="text" defaultValue={v.customDomain} placeholder="status.example.de" />
+        <input id="customDomain" name="customDomain" type="text" defaultValue={v.customDomain} placeholder="status.example.de" disabled={!features.customDomain} />
         <div className="hint">{t("sp.customDomainHint", { host: appHost })}</div>
       </div>
 
-      <h2>{t("sp.subscribers")}</h2>
+      <h2>
+        {t("sp.subscribers")} {!features.subscribers && upgrade}
+      </h2>
       <div className="field">
         <label className="checkbox">
-          <input type="checkbox" name="subscribersEnabled" defaultChecked={v.subscribersEnabled} /> {t("sp.subscribersEnabled")}
+          <input type="checkbox" name="subscribersEnabled" defaultChecked={v.subscribersEnabled} disabled={!features.subscribers} /> {t("sp.subscribersEnabled")}
         </label>
         <label className="checkbox">
-          <input type="checkbox" name="notifyOnDowntime" defaultChecked={v.notifyOnDowntime} /> {t("sp.notifyOnDowntime")}
+          <input type="checkbox" name="notifyOnDowntime" defaultChecked={v.notifyOnDowntime} disabled={!features.subscribers} /> {t("sp.notifyOnDowntime")}
         </label>
       </div>
     </>

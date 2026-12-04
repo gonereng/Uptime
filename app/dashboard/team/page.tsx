@@ -20,7 +20,7 @@ export default async function TeamPage() {
     <>
       <h1>{t("nav.team")}</h1>
       <p className="muted">
-        {t("team.usage", { used: members.length + invites.length, max: limits.membersPerOrg, org: ctx.org.name })}
+        {t("team.usage", { used: members.length + invites.length, max: ctx.limits.members, org: ctx.org.name })}
       </p>
       <div className="card" style={{ padding: 0 }}>
         <table>

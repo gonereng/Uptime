@@ -25,6 +25,9 @@ export function subprocessors(): Subprocessor[] {
       location: "Deutschland",
     },
   ];
+  if (env("STRIPE_SECRET_KEY")) {
+    list.push({ name: "Stripe Payments Europe, Ltd., Dublin, Irland", purpose: "Zahlungsabwicklung, Rechnungen", location: "EU (Irland), USA (DPF)" });
+  }
   if (env("MAIL_PROVIDER")) list.push({ name: env("MAIL_PROVIDER"), purpose: "E-Mail-Versand", location: env("MAIL_PROVIDER_LOCATION") || "EU" });
   // Additional entries: "Name|Zweck|Ort;Name|Zweck|Ort"
   for (const entry of env("SUBPROCESSORS").split(";").map((s) => s.trim()).filter(Boolean)) {

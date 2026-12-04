@@ -27,6 +27,7 @@ export type Monitor = {
   sslLastAlertDays: number | null;
   active: boolean;
   activatedAt: Date;
+  pausedByPlan: boolean;
   status: MonitorStatus;
   consecutiveFailures: number;
   lastCheckedAt: Date | null;

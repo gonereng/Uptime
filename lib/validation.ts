@@ -2,7 +2,6 @@ import { z } from "zod";
 import { CHANNEL_FIELDS } from "./channels";
 import { parseStatusSpec } from "./checks/status";
 import type { TFn, TKey } from "./i18n";
-import { limits } from "./limits";
 import { CHANNEL_TYPES, MONITOR_TYPES, type ChannelType } from "./types";
 
 // Error messages are translation keys; translate them with `issueMessage`.
@@ -44,7 +43,7 @@ export const monitorSchema = z
     followRedirects: z.boolean().default(true),
     ignoreTlsErrors: z.boolean().default(false),
     timeoutSec: z.coerce.number().int().min(1).max(60).default(10),
-    intervalSec: z.coerce.number().int().min(limits.minIntervalSec, `err.minInterval|${limits.minIntervalSec}`).max(86_400),
+    intervalSec: z.coerce.number().int().min(30, "err.minInterval|30").max(86_400), // plan minimum is checked in the action
     heartbeatGraceSec: z.coerce.number().int().min(0).max(86_400).default(60),
     channelIds: z.array(z.coerce.number().int()).default([]),
   })

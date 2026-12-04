@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { destroySession, hashPassword, requireUser, verifyPassword } from "@/lib/auth";
+import { cancelSubscriptionNow } from "@/lib/billing";
 import { sql } from "@/lib/db";
 import { isLocale } from "@/lib/i18n";
 import { getT } from "@/lib/i18n/server";
@@ -49,6 +50,15 @@ export async function deleteAccount(_: FormState, formData: FormData): Promise<F
     where not exists (select 1 from memberships m2 where m2.org_id = o.id and m2.user_id <> ${user.id} and m2.role = 'owner')
       and exists (select 1 from memberships m3 where m3.org_id = o.id and m3.user_id <> ${user.id})`;
   if (blocking.length) return { error: t("account.deleteBlocked", { orgs: blocking.map((b) => b.name).join(", ") }) };
+  const soleOrgs = await sql<{ orgId: number }[]>`
+    select org_id from memberships m where m.user_id = ${user.id}
+    and not exists (select 1 from memberships m2 where m2.org_id = m.org_id and m2.user_id <> ${user.id})`;
+  try {
+    for (const o of soleOrgs) await cancelSubscriptionNow(o.orgId);
+  } catch (err) {
+    console.error("[billing] cancel before account deletion failed:", err);
+    return { error: t("billing.cancelFailed") };
+  }
   await sql.begin(async (tx) => {
     await tx`delete from orgs where id in (
                select org_id from memberships m where m.user_id = ${user.id}

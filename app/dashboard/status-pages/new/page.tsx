@@ -18,6 +18,7 @@ export default async function NewStatusPage() {
           t={t}
           appHost={new URL(appUrl()).hostname}
           monitors={monitors}
+          features={ctx.limits}
           v={{
             title: "",
             slug: "",
@@ -27,7 +28,7 @@ export default async function NewStatusPage() {
             accentColor: "",
             hideBranding: false,
             noindex: false,
-            subscribersEnabled: true,
+            subscribersEnabled: ctx.limits.subscribers,
             notifyOnDowntime: false,
             hasLogo: false,
             monitorIds: monitors.map((m) => m.id),

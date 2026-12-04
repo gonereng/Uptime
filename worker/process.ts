@@ -113,4 +113,18 @@ export async function cleanup() {
   }
   await sql`delete from daily_stats where day < current_date - ${config.dailyRetentionDays}::int`;
   await sql`delete from sessions where expires_at < now()`;
+  await sql`delete from user_tokens where expires_at < now()`;
+  if (process.env.REQUIRE_EMAIL_VERIFICATION !== "false") {
+    // accounts whose email was never confirmed, with organizations nobody else is in
+    await sql.begin(async (tx) => {
+      const stale = await tx<{ id: number }[]>`
+        select id from users where email_verified_at is null and created_at < now() - interval '7 days'`;
+      if (stale.length === 0) return;
+      const ids = stale.map((u) => u.id);
+      await tx`delete from orgs o where exists (select 1 from memberships m where m.org_id = o.id and m.user_id in ${tx(ids)})
+               and not exists (select 1 from memberships m where m.org_id = o.id and m.user_id not in ${tx(ids)})
+               and o.stripe_subscription_id is null`;
+      await tx`delete from users where id in ${tx(ids)}`;
+    });
+  }
 }

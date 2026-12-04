@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { sql } from "./db";
 import type { Locale } from "./i18n";
+import { effectivePlan, planLimits, TRIAL_DAYS, billingEnabled, type EffectivePlan, type PlanId, type PlanLimits } from "./plans";
 
 const COOKIE = "session";
 const SESSION_DAYS = 30;
@@ -13,14 +14,16 @@ export const sha256 = (token: string) => createHash("sha256").update(token).dige
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
 const secureCookies = () => (process.env.APP_URL ?? "").startsWith("https://");
 
-export type SessionUser = { id: number; email: string; language: Locale; currentOrgId: number | null };
+export type SessionUser = { id: number; email: string; language: Locale; currentOrgId: number | null; emailVerifiedAt: Date | null };
 
 export const ROLES = ["owner", "admin", "editor", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 
-export type Org = { id: number; name: string; language: Locale };
-export type Ctx = { user: SessionUser; org: Org; role: Role };
+export type Org = { id: number; name: string; language: Locale; effectivePlan: PlanId };
+export type Ctx = { user: SessionUser; org: Org; role: Role; plan: EffectivePlan; limits: PlanLimits };
+
+export const verificationRequired = () => process.env.REQUIRE_EMAIL_VERIFICATION !== "false";
 
 export async function hashPassword(password: string) {
   return bcrypt.hash(password, 12);
@@ -48,7 +51,7 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const [user] = await sql<SessionUser[]>`
-    select u.id, u.email, u.language, u.current_org_id from sessions s join users u on u.id = s.user_id
+    select u.id, u.email, u.language, u.current_org_id, u.email_verified_at from sessions s join users u on u.id = s.user_id
     where s.id = ${sha256(token)} and s.expires_at > now()`;
   return user ?? null;
 });
@@ -59,10 +62,14 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
-/** Creates an organization owned by the user and makes it their current one. */
-export async function createOrg(userId: number, name: string, language: Locale): Promise<number> {
+/** Creates an organization owned by the user and makes it their current one. Only a user's first org gets a trial. */
+export async function createOrg(userId: number, name: string, language: Locale, opts: { trial?: boolean } = {}): Promise<number> {
+  const trial = opts.trial && billingEnabled();
   return sql.begin(async (tx) => {
-    const [org] = await tx<{ id: number }[]>`insert into orgs (name, language) values (${name}, ${language}) returning id`;
+    const [org] = await tx<{ id: number }[]>`
+      insert into orgs (name, language, trial_ends_at, effective_plan)
+      values (${name}, ${language}, ${trial ? new Date(Date.now() + TRIAL_DAYS * 86_400_000) : null}, ${trial ? "team" : "free"})
+      returning id`;
     await tx`insert into memberships (org_id, user_id, role) values (${org.id}, ${userId}, 'owner')`;
     await tx`update users set current_org_id = ${org.id} where id = ${userId}`;
     return org.id;
@@ -72,8 +79,9 @@ export async function createOrg(userId: number, name: string, language: Locale):
 /** The signed-in user, their current organization and their role in it. */
 export const getCtx = cache(async (): Promise<Ctx> => {
   const user = await requireUser();
+  if (!user.emailVerifiedAt && verificationRequired()) redirect("/verify-email");
   const load = (orgId: number | null) => sql<(Org & { role: Role })[]>`
-    select o.id, o.name, o.language, m.role from memberships m join orgs o on o.id = m.org_id
+    select o.id, o.name, o.language, o.effective_plan, m.role from memberships m join orgs o on o.id = m.org_id
     where m.user_id = ${user.id} ${orgId ? sql`and o.id = ${orgId}` : sql``}
     order by o.id limit 1`;
   let [row] = await load(user.currentOrgId);
@@ -87,7 +95,8 @@ export const getCtx = cache(async (): Promise<Ctx> => {
     await sql`update users set current_org_id = ${row.id} where id = ${user.id}`;
   }
   const { role, ...org } = row;
-  return { user, org, role };
+  const plan = effectivePlan(org);
+  return { user, org, role, plan, limits: planLimits(plan) };
 });
 
 export function can(ctx: Pick<Ctx, "role">, min: Role): boolean {

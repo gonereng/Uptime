@@ -104,6 +104,7 @@ export default async function EditStatusPage({ params }: { params: Promise<{ id:
             t={t}
             appHost={appHost}
             monitors={monitors}
+            features={ctx.limits}
             v={{
               id: page.id,
               title: page.title,

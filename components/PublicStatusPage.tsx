@@ -4,6 +4,7 @@ import { UptimeBars } from "@/components/UptimeBars";
 import { I18nProvider } from "@/components/I18nProvider";
 import { SubscribeForm } from "@/components/SubscribeForm";
 import { sql } from "@/lib/db";
+import { plansWith } from "@/lib/plans";
 import { formatDate, formatDuration, formatPercent, formatTime } from "@/lib/format";
 import { dictionaries, translator, type Locale } from "@/lib/i18n";
 import { windowsForPage } from "@/lib/maintenance";
@@ -24,11 +25,16 @@ export type PublicPage = {
 };
 
 export async function loadPublicPage(by: { slug: string } | { domain: string }): Promise<PublicPage | undefined> {
-  const where = "slug" in by ? sql`slug = ${by.slug}` : sql`custom_domain = ${by.domain}`;
+  const where = "slug" in by
+    ? sql`p.slug = ${by.slug}`
+    : sql`p.custom_domain = ${by.domain} and o.effective_plan = any(${plansWith("customDomain")}::text[])`;
+  // features the org's plan no longer includes are ignored
   const [page] = await sql<PublicPage[]>`
-    select id, title, description, language, hide_branding, noindex, accent_color, subscribers_enabled,
-      case when logo is null then null else left(md5(logo), 10) end as logo_hash
-    from status_pages where ${where}`;
+    select p.id, p.title, p.description, p.language, p.noindex, p.accent_color,
+      p.hide_branding and o.effective_plan = any(${plansWith("whiteLabel")}::text[]) as hide_branding,
+      p.subscribers_enabled and o.effective_plan = any(${plansWith("subscribers")}::text[]) as subscribers_enabled,
+      case when p.logo is null then null else left(md5(p.logo), 10) end as logo_hash
+    from status_pages p join orgs o on o.id = p.org_id where ${where}`;
   return page;
 }
 

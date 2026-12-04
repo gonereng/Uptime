@@ -3,9 +3,12 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createOrg, createSession, destroySession, hashPassword, safeNext, tooManyAttempts, verifyPassword } from "@/lib/auth";
+import { createOrg, createSession, destroySession, hashPassword, requireUser, safeNext, tooManyAttempts, verificationRequired, verifyPassword } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { isLocale, localeFromHeader } from "@/lib/i18n";
+import { isLocale, localeFromHeader, translator, type Locale } from "@/lib/i18n";
+import { appUrl } from "@/lib/notify";
+import { enqueueEmail } from "@/lib/outbox";
+import { consumeUserToken, createUserToken } from "@/lib/tokens";
 import { getT } from "@/lib/i18n/server";
 import type { FormState } from "./types";
 
@@ -33,12 +36,14 @@ export async function register(_: FormState, formData: FormData): Promise<FormSt
   const cookieLang = (await cookies()).get("lang")?.value;
   const language = isLocale(cookieLang) ? cookieLang : localeFromHeader((await headers()).get("accept-language"));
   const [user] = await sql<{ id: number }[]>`
-    insert into users (email, password_hash, language) values (${email}, ${await hashPassword(password)}, ${language})
+    insert into users (email, password_hash, language, email_verified_at)
+    values (${email}, ${await hashPassword(password)}, ${language}, ${verificationRequired() ? null : new Date()})
     returning id`;
+  if (verificationRequired()) await sendVerificationEmail(user.id, email, language);
   const next = safeNext(formData.get("next"));
   if (!next?.startsWith("/invite/")) {
     // invited users join an existing organization instead of getting their own
-    const orgId = await createOrg(user.id, orgName || email.split("@")[0], language);
+    const orgId = await createOrg(user.id, orgName || email.split("@")[0], language, { trial: true });
     await sql`insert into alert_channels (org_id, type, name, config)
               values (${orgId}, 'email', ${email}, ${sql.json({ email })})`;
   }
@@ -58,6 +63,59 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   }
   await createSession(user.id);
   redirect(safeNext(formData.get("next")) ?? "/dashboard");
+}
+
+const clientIp = async () => (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+
+async function sendVerificationEmail(userId: number, email: string, language: Locale) {
+  const token = await createUserToken(userId, email, "verify");
+  const t = translator(language);
+  await enqueueEmail(email, t("verify.email.subject"), t("verify.email.body", { link: `${appUrl()}/verify-email/${token}` }));
+}
+
+export async function resendVerification(_: FormState, _formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const { t } = await getT();
+  if (user.emailVerifiedAt) redirect("/dashboard");
+  if (tooManyAttempts(`verify:${user.id}`, 3, 15 * 60_000)) return { error: t("auth.tooMany") };
+  await sendVerificationEmail(user.id, user.email, user.language);
+  return { ok: t("verify.resent", { email: user.email }) };
+}
+
+/** Always answers the same, so the form can't be used to find out which addresses have an account. */
+export async function requestPasswordReset(_: FormState, formData: FormData): Promise<FormState> {
+  const { t } = await getT();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!email.includes("@")) return { error: t("err.emailInvalid") };
+  if (tooManyAttempts(`reset-ip:${await clientIp()}`, 10, 60 * 60_000)) return { error: t("auth.tooMany") };
+  const done = { ok: t("reset.sent") };
+  if (tooManyAttempts(`reset:${email}`, 3, 60 * 60_000)) return done;
+  const [user] = await sql<{ id: number; language: Locale }[]>`select id, language from users where email = ${email}`;
+  if (user) {
+    const token = await createUserToken(user.id, email, "reset");
+    const mt = translator(user.language);
+    await enqueueEmail(email, mt("reset.email.subject"), mt("reset.email.body", { link: `${appUrl()}/reset-password/${token}` }));
+  }
+  return done;
+}
+
+export async function resetPassword(_: FormState, formData: FormData): Promise<FormState> {
+  const { t } = await getT();
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 10 || password.length > 200) return { error: t("err.passwordLength") };
+  if (password !== String(formData.get("confirm") ?? "")) return { error: t("reset.mismatch") };
+  if (tooManyAttempts(`reset-submit:${await clientIp()}`, 20, 60 * 60_000)) return { error: t("auth.tooMany") };
+  const row = await consumeUserToken(String(formData.get("token") ?? ""), "reset");
+  if (!row) return { error: t("reset.invalid") };
+  const [user] = await sql<{ language: Locale }[]>`
+    update users set password_hash = ${await hashPassword(password)},
+      email_verified_at = coalesce(email_verified_at, now()) -- the link proves access to the inbox
+    where id = ${row.userId} returning language`;
+  await sql`delete from sessions where user_id = ${row.userId}`;
+  const mt = translator(user.language);
+  await enqueueEmail(row.email, mt("reset.changedEmail.subject"), mt("reset.changedEmail.body", { link: `${appUrl()}/forgot-password` }));
+  await createSession(row.userId);
+  redirect("/dashboard");
 }
 
 export async function logout() {

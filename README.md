@@ -24,11 +24,44 @@ Uptime monitoring SaaS, hosted on a single VPS in Germany. Feature set modelled 
   emails use the organization's language
 - **GDPR:** Impressum, Datenschutzerklärung, AVV (DPA) and subprocessor pages filled from env vars, JSON export of
   the organization or account, account and organization deletion, no tracking cookies on status pages
+- **Accounts:** email verification (unconfirmed accounts are deleted after 7 days), password reset by email,
+  "password changed" notice, all other sessions signed out after a reset
 
-## Limits
+## Plans and billing
 
-Set in `.env`: `MAX_MONITORS_PER_ORG` (50), `MAX_STATUS_PAGES_PER_ORG` (20), `MAX_MEMBERS_PER_ORG` (3),
-`MAX_ORGS_PER_USER` (5), `MIN_INTERVAL_SEC` (60). See `lib/limits.ts`.
+Billing uses Stripe Checkout, the Stripe customer portal (plan changes, payment method, invoices, cancellation)
+and webhooks. Without `STRIPE_SECRET_KEY` billing is switched off and every organization gets the limits from
+`.env` (`MAX_MONITORS_PER_ORG`, `MAX_STATUS_PAGES_PER_ORG`, `MAX_MEMBERS_PER_ORG`, `MIN_INTERVAL_SEC`).
+
+| | Free | Solo | Team |
+|---|---|---|---|
+| Monitors | 10 | 50 | 100 |
+| Shortest interval | 5 min | 1 min | 1 min |
+| Status pages | 1 | 3 | 20 |
+| Team members | 1 | 1 | 5 |
+| Custom domain, hide branding, subscribers | – | – | ✓ |
+
+The limits live in `lib/plans.ts`. A new user's first organization gets a `TRIAL_DAYS` (14) trial of Team.
+When a trial or subscription ends, intervals are raised to the plan minimum and the newest monitors over the
+limit are paused (not deleted); they resume automatically after an upgrade. Features the plan lacks are ignored
+on public pages and in subscriber emails, but their settings are kept.
+
+**Stripe setup:**
+
+1. Create two products (Solo, Team), each with a monthly and a yearly price, and put the price IDs in
+   `STRIPE_PRICE_*`. Prices are shown as entered in Stripe; for B2B set the tax behavior to "exclusive".
+2. Add a webhook endpoint `https://<DOMAIN>/api/stripe/webhook` with the events `checkout.session.completed`,
+   `customer.subscription.created/updated/deleted/paused/resumed` and `invoice.payment_failed`, and put its
+   signing secret in `STRIPE_WEBHOOK_SECRET`.
+3. Configure the customer portal in Stripe (allow plan switching between the four prices, cancellation at
+   period end, invoice history).
+4. Optional: enable Stripe Tax and set `STRIPE_AUTOMATIC_TAX=true`. Checkout always collects the billing
+   address and VAT ID.
+
+Webhooks are verified, deduplicated, and every handler re-reads the subscription from Stripe, so events arriving
+out of order are harmless. Deleting an organization or account cancels its subscription first.
+The checkout is for businesses only (§ 14 BGB), which avoids the consumer withdrawal-right rules. `/agb` is a
+B2B terms template (or set `TERMS_URL`); like the other legal pages it needs a lawyer's review.
 
 ## Custom domains for status pages
 
@@ -39,7 +72,7 @@ Set `SERVER_IPS` so the dashboard can show whether the DNS record is correct.
 
 ## Legal pages
 
-`/impressum`, `/datenschutz`, `/avv` and `/subprocessors` are German templates filled from `LEGAL_NAME`,
+`/impressum`, `/datenschutz`, `/avv`, `/subprocessors` and `/agb` are German templates filled from `LEGAL_NAME`,
 `LEGAL_ADDRESS`, `LEGAL_EMAIL`, `HOSTING_PROVIDER`, `MAIL_PROVIDER`, `SUBPROCESSORS` and the other `LEGAL_*`
 variables in `.env.example`. **They are templates, not legal advice.** Have them checked by a lawyer, then set
 `LEGAL_REVIEWED=true` to remove the notice shown on them.
@@ -120,5 +153,6 @@ Migrations run automatically before the app and worker start.
 - SMS/voice alerts (credit-based)
 - Password-protected status pages
 - Third-party service status monitoring (Statuspage APIs)
-- Billing (Stripe), plans and trials, password reset, email verification, 2FA
+- 2FA, changing the account email address
+- Usage-based extras (SMS credits), dunning emails beyond the first failed payment
 - REST API with API keys, monthly email reports

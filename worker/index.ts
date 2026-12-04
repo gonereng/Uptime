@@ -1,6 +1,7 @@
 import { runCheck } from "../lib/checks";
 import { sql } from "../lib/db";
 import type { Monitor } from "../lib/types";
+import { refreshAllPlans } from "../lib/plans";
 import { config } from "./config";
 import { health } from "./health";
 import { cleanup, evaluateHeartbeats, processOutbox, processResult, rollupDailyStats, syncMaintenance } from "./process";
@@ -82,6 +83,7 @@ const timers = [
   every(60, "watchdog", pingWatchdog),
   every(600, "rollup", rollupDailyStats),
   every(3600, "cleanup", cleanup),
+  every(600, "plans", refreshAllPlans),
 ];
 
 async function shutdown() {

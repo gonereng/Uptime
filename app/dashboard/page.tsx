@@ -50,7 +50,7 @@ export default async function DashboardPage() {
         <div className="stat">
           <div className="label">{t("monitor.used")}</div>
           <div className="value">
-            {monitors.length} / {limits.monitorsPerOrg}
+            {monitors.length} / {ctx.limits.monitors}
           </div>
         </div>
       </div>
