@@ -1,0 +1,95 @@
+# Uptime
+
+Uptime monitoring SaaS, hosted on a single VPS in Germany. Feature set modelled on a typical "Solo" plan
+(50 monitors, 60-second checks, 3 status pages), minus anything that needs several monitoring locations.
+
+## MVP features
+
+- **Monitors:** HTTP(S), keyword (present/absent), ping, TCP port, SSL certificate expiry, heartbeat (cron jobs)
+- **HTTP options:** method, custom headers, request body, accepted status codes, redirects, ignore TLS errors, timeout
+- **Alerts:** email, Telegram, Slack, Discord, generic JSON webhook, with a "send test" button
+- **Alert events:** down, back up (with downtime duration), SSL certificate expiring (30/14/7/1 days)
+- **Dashboard:** status, uptime 24h/7d/30d/90d, 90-day bars, 24h response-time chart, incident history
+- **Public status pages:** `/s/<slug>`, overall status, 90-day bars, recent incidents (targets are never shown)
+- **Accounts:** email + password sign-up, sessions, per-user limits (monitors, status pages, minimum interval)
+
+## Avoiding false alarms with one location
+
+With only one server, a network problem on *our* side would otherwise look like every customer going down at once.
+The worker protects against that in three ways:
+
+1. **Confirmation:** a monitor is only marked down after `CONFIRM_CHECKS` failures in a row (default 3),
+   re-checked every `RETRY_INTERVAL_SEC` (default 20 s), so a real outage is reported within about a minute.
+2. **Canary checks:** every 15 s the worker connects to well-known hosts (`CANARY_TARGETS`). If at least half
+   fail, the server's own network is assumed broken and no monitor is moved to down.
+3. **Mass-failure guard:** if at least `MASS_FAILURE_MIN_MONITORS` monitors were checked in the last 2 minutes and
+   `MASS_FAILURE_RATIO` of them are failing, down alerts are held back as well.
+
+While degraded, the dashboard shows a banner. Checks keep running, so real outages are reported as soon as the
+network is healthy again. Set `WATCHDOG_URL` to a heartbeat check hosted **elsewhere** (for example a free
+healthchecks.io check) so that you are told if the whole server goes down.
+
+## Architecture
+
+```
+Caddy (HTTPS) ──> app (Next.js: dashboard, status pages, heartbeat endpoint)
+                     │
+                 PostgreSQL <── worker (scheduler, checks, alerts, rollups)
+```
+
+- `app/`: Next.js App Router pages and server actions
+- `worker/`: one long-running process. It claims due monitors with `FOR UPDATE SKIP LOCKED`
+  (so a second worker could be added later), runs up to `WORKER_CONCURRENCY` checks in parallel,
+  evaluates heartbeats, rolls up daily stats and deletes old raw data
+- `lib/checks/`: check implementations; `lib/netguard.ts` blocks private/loopback/metadata addresses
+  so customers cannot probe the VPS or its internal network (also protects against DNS rebinding)
+- `migrations/`: plain SQL, applied in order by `npm run migrate`
+
+**Data retention:** raw check results are kept for `RAW_RETENTION_DAYS` (30). Daily aggregates
+(`daily_stats`: checks, successes, avg and p95 response time) are kept for 400 days. Uptime percentages
+are calculated from incidents, so they stay accurate after raw data is deleted.
+
+## Local development
+
+```bash
+# Postgres 16 must be running; then:
+cp .env.example .env              # adjust as needed
+export DATABASE_URL=postgres://uptime:uptime@localhost:5432/uptime
+export ALLOW_PRIVATE_TARGETS=true APP_URL=http://localhost:3000
+npm install
+npm run migrate
+npm run dev                       # web app on :3000
+npm run worker                    # in a second terminal
+npm test && npm run typecheck
+```
+
+Without `SMTP_URL`, emails are printed to the worker log instead of being sent.
+
+## Deploying on the VPS
+
+```bash
+git clone <repo> uptime && cd uptime
+cp .env.example .env    # set DOMAIN, APP_URL, POSTGRES_PASSWORD, SMTP_URL, …
+docker compose up -d --build
+```
+
+Point the domain's DNS A/AAAA record to the VPS first; Caddy then gets the Let's Encrypt certificate itself.
+Migrations run automatically before the app and worker start.
+
+**Backups:** back up the `db-data` volume, e.g. a nightly
+`docker compose exec -T db pg_dump -U uptime uptime | gzip > backup.sql.gz` sent off the server
+(e.g. to a Hetzner Storage Box).
+
+## Not in the MVP yet (roadmap)
+
+- Maintenance windows
+- Slow-response alerts, DNS record monitoring, UDP monitoring
+- Domain (WHOIS/RDAP) expiry monitoring
+- Repeated alerts while a monitor stays down
+- More channels: Microsoft Teams, Google Chat, Mattermost, Pushover, ntfy, SMS/voice (credit-based)
+- Status pages: custom domains (Caddy on-demand TLS), logo/branding, password protection, translations,
+  subscriber notifications
+- Third-party service status monitoring (Statuspage APIs)
+- Billing (Stripe), plans and trials, password reset, email verification, 2FA
+- REST API with API keys, monthly email reports
+- Legal: Impressum, privacy policy, DPA (AV-Vertrag) template

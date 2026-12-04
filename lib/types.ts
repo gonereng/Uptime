@@ -1,0 +1,90 @@
+export const MONITOR_TYPES = ["http", "keyword", "ping", "port", "ssl", "heartbeat"] as const;
+export type MonitorType = (typeof MONITOR_TYPES)[number];
+export type MonitorStatus = "pending" | "up" | "down" | "paused";
+
+export const MONITOR_TYPE_LABELS: Record<MonitorType, string> = {
+  http: "HTTP(S)",
+  keyword: "Keyword",
+  ping: "Ping",
+  port: "Port",
+  ssl: "SSL certificate",
+  heartbeat: "Heartbeat (cron job)",
+};
+
+export type Monitor = {
+  id: number;
+  userId: number;
+  name: string;
+  type: MonitorType;
+  url: string | null;
+  hostname: string | null;
+  port: number | null;
+  method: string;
+  expectedStatus: string;
+  keyword: string | null;
+  keywordMode: "present" | "absent";
+  headers: Record<string, string>;
+  body: string | null;
+  followRedirects: boolean;
+  ignoreTlsErrors: boolean;
+  timeoutMs: number;
+  intervalSec: number;
+  heartbeatToken: string | null;
+  heartbeatGraceSec: number;
+  lastHeartbeatAt: Date | null;
+  sslExpiresAt: Date | null;
+  sslLastAlertDays: number | null;
+  active: boolean;
+  activatedAt: Date;
+  status: MonitorStatus;
+  consecutiveFailures: number;
+  lastCheckedAt: Date | null;
+  nextCheckAt: Date;
+  lastError: string | null;
+  lastResponseMs: number | null;
+  createdAt: Date;
+};
+
+export const CHANNEL_TYPES = ["email", "telegram", "slack", "discord", "webhook"] as const;
+export type ChannelType = (typeof CHANNEL_TYPES)[number];
+
+export const CHANNEL_TYPE_LABELS: Record<ChannelType, string> = {
+  email: "Email",
+  telegram: "Telegram",
+  slack: "Slack",
+  discord: "Discord",
+  webhook: "Webhook",
+};
+
+export type AlertChannel = {
+  id: number;
+  userId: number;
+  type: ChannelType;
+  name: string;
+  config: Record<string, string>;
+  createdAt: Date;
+};
+
+export type Incident = {
+  id: number;
+  monitorId: number;
+  startedAt: Date;
+  resolvedAt: Date | null;
+  cause: string | null;
+};
+
+export function monitorTarget(m: Pick<Monitor, "type" | "url" | "hostname" | "port" | "heartbeatToken">): string {
+  switch (m.type) {
+    case "http":
+    case "keyword":
+      return m.url ?? "";
+    case "port":
+      return `${m.hostname}:${m.port}`;
+    case "ssl":
+      return m.port && m.port !== 443 ? `${m.hostname}:${m.port}` : (m.hostname ?? "");
+    case "ping":
+      return m.hostname ?? "";
+    case "heartbeat":
+      return "Heartbeat";
+  }
+}
