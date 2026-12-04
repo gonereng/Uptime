@@ -1,9 +1,9 @@
 type Point = { t: Date; ms: number | null };
 
 /** Minimal dependency-free SVG line chart of response times. */
-export function ResponseChart({ points, height = 160 }: { points: Point[]; height?: number }) {
+export function ResponseChart({ points, height = 160, emptyLabel = "Not enough data yet." }: { points: Point[]; height?: number; emptyLabel?: string }) {
   const valid = points.filter((p) => p.ms !== null) as { t: Date; ms: number }[];
-  if (valid.length < 2) return <div className="empty">Not enough data yet.</div>;
+  if (valid.length < 2) return <div className="empty">{emptyLabel}</div>;
   const width = 1000;
   const pad = 4;
   const t0 = valid[0].t.getTime();

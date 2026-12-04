@@ -1,18 +1,20 @@
 import { MonitorForm } from "@/components/MonitorForm";
-import { requireUser } from "@/lib/auth";
+import { requirePageRole } from "@/lib/auth";
+import { getT } from "@/lib/i18n/server";
+import { limits } from "@/lib/limits";
 import { sql } from "@/lib/db";
-import { MIN_INTERVAL_SEC } from "@/lib/validation";
 
 export default async function NewMonitorPage() {
-  const user = await requireUser();
+  const ctx = await requirePageRole("editor");
+  const { t } = await getT();
   const channels = await sql<{ id: number; name: string; type: string }[]>`
-    select id, name, type from alert_channels where user_id = ${user.id} order by name`;
+    select id, name, type from alert_channels where org_id = ${ctx.org.id} order by name`;
   return (
     <>
-      <h1>New monitor</h1>
+      <h1>{t("monitor.new")}</h1>
       <MonitorForm
         channels={channels}
-        minInterval={MIN_INTERVAL_SEC}
+        minInterval={limits.minIntervalSec}
         initial={{
           name: "",
           type: "http",
@@ -28,7 +30,7 @@ export default async function NewMonitorPage() {
           followRedirects: true,
           ignoreTlsErrors: false,
           timeoutSec: 10,
-          intervalSec: Math.max(300, MIN_INTERVAL_SEC),
+          intervalSec: Math.max(300, limits.minIntervalSec),
           heartbeatGraceSec: 60,
           channelIds: channels.map((c) => c.id),
         }}

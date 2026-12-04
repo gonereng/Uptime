@@ -1,4 +1,21 @@
+{
+	# Certificates for customers' custom status page domains are issued on first visit,
+	# but only for domains the app knows (see /api/domains/allowed).
+	on_demand_tls {
+		ask http://app:3000/api/domains/allowed
+	}
+}
+
 {$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+# Custom domains of status pages (CNAME → {$DOMAIN})
+https:// {
+	tls {
+		on_demand
+	}
 	encode zstd gzip
 	reverse_proxy app:3000
 }

@@ -4,23 +4,28 @@ import { deleteMonitor, togglePause } from "@/app/actions/monitors";
 import { ResponseChart } from "@/components/ResponseChart";
 import { StatusBadge } from "@/components/StatusBadge";
 import { UptimeBars } from "@/components/UptimeBars";
-import { requireUser } from "@/lib/auth";
+import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { formatDate, formatDuration, formatPercent, timeAgo } from "@/lib/format";
-import { MONITOR_TYPE_LABELS, monitorTarget, type Incident, type Monitor } from "@/lib/types";
-import { dailyBars, uptimePercent } from "@/lib/uptime";
+import { formatDate, formatDuration, formatMonth, formatPercent, timeAgo } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
+import { monitorTarget, type Incident, type Monitor } from "@/lib/types";
+import { dailyBars, downtimeWithin, uptimePercent } from "@/lib/uptime";
 
 export default async function MonitorPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const ctx = await getCtx();
+  const { t, locale } = await getT();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const [m] = await sql<Monitor[]>`select * from monitors where id = ${id} and user_id = ${user.id}`;
+  const [m] = await sql<Monitor[]>`select * from monitors where id = ${id} and org_id = ${ctx.org.id}`;
   if (!m) notFound();
+  const editor = can(ctx, "editor");
 
-  const incidents = await sql<Incident[]>`
-    select * from incidents where monitor_id = ${id}
-      and coalesce(resolved_at, now()) > now() - interval '90 days'
-    order by started_at desc`;
+  // 24 months of incidents: uptime is computed from them, so long-term history survives raw-data cleanup
+  const incidents = await sql<(Incident & { comments: number })[]>`
+    select i.*, (select count(*)::int from incident_comments c where c.incident_id = i.id) as comments
+    from incidents i where i.monitor_id = ${id}
+      and coalesce(i.resolved_at, now()) > now() - interval '24 months'
+    order by i.started_at desc`;
   const points = await sql<{ t: Date; ms: number | null }[]>`
     select date_bin('1 minute', checked_at, timestamptz '2000-01-01') as t, round(avg(response_ms))::int as ms
     from check_results
@@ -29,12 +34,30 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
   const [stats] = await sql<{ avg: number | null; min: number | null; max: number | null }[]>`
     select round(avg(response_ms))::int as avg, min(response_ms) as min, max(response_ms) as max
     from check_results where monitor_id = ${id} and checked_at > now() - interval '24 hours' and ok`;
+  const monthlyResponse = await sql<{ month: Date; avgMs: number | null }[]>`
+    select date_trunc('month', day) as month, round(avg(avg_ms))::int as avg_ms
+    from daily_stats where monitor_id = ${id} and day > current_date - interval '24 months'
+    group by 1`;
   const channels = await sql<{ name: string; type: string }[]>`
     select c.name, c.type from alert_channels c join monitor_channels mc on mc.channel_id = c.id
     where mc.monitor_id = ${id} order by c.name`;
-  const recentFailures = await sql<{ checkedAt: Date; error: string | null; statusCode: number | null }[]>`
-    select checked_at, error, status_code from check_results
+  const recentFailures = await sql<{ checkedAt: Date; error: string | null }[]>`
+    select checked_at, error from check_results
     where monitor_id = ${id} and not ok order by checked_at desc limit 10`;
+
+  // monthly uptime for the last 24 months (newest first), only months since the monitor exists
+  const months: { start: Date; uptime: number; downtime: number; avgMs: number | null }[] = [];
+  const now = new Date();
+  for (let i = 0; i < 24; i++) {
+    const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+    const from = Math.max(start.getTime(), m.createdAt.getTime());
+    const to = Math.min(end.getTime(), Date.now());
+    if (to <= from) break;
+    const down = downtimeWithin(incidents, from, to);
+    const avg = monthlyResponse.find((r) => r.month.getFullYear() === start.getFullYear() && r.month.getMonth() === start.getMonth());
+    months.push({ start, uptime: 100 * (1 - down / ((to - from) / 1000)), downtime: down, avgMs: avg?.avgMs ?? null });
+  }
 
   const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const sslDays = m.sslExpiresAt ? Math.floor((m.sslExpiresAt.getTime() - Date.now()) / 86_400_000) : null;
@@ -47,40 +70,46 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
             {m.name} <StatusBadge status={m.status} />
           </h1>
           <div className="muted mono">
-            {MONITOR_TYPE_LABELS[m.type]} · {monitorTarget(m)} · every {formatDuration(m.intervalSec)}
+            {t(`monitor.type.${m.type}`)} · {monitorTarget(m)} · {t("monitor.every", { interval: formatDuration(m.intervalSec) })}
           </div>
         </div>
-        <div className="row">
-          <Link className="button secondary" href={`/dashboard/monitors/${m.id}/edit`}>
-            Edit
-          </Link>
-          <form action={togglePause} className="inline-form">
-            <input type="hidden" name="id" value={m.id} />
-            <button className="secondary" type="submit">
-              {m.active ? "Pause" : "Resume"}
-            </button>
-          </form>
-          <form action={deleteMonitor} className="inline-form">
-            <input type="hidden" name="id" value={m.id} />
-            <button className="danger" type="submit">
-              Delete
-            </button>
-          </form>
-        </div>
+        {editor && (
+          <div className="row">
+            <Link className="button secondary" href={`/dashboard/monitors/${m.id}/edit`}>
+              {t("common.edit")}
+            </Link>
+            <form action={togglePause} className="inline-form">
+              <input type="hidden" name="id" value={m.id} />
+              <button className="secondary" type="submit">
+                {m.active ? t("monitor.pause") : t("monitor.resume")}
+              </button>
+            </form>
+            <form action={deleteMonitor} className="inline-form">
+              <input type="hidden" name="id" value={m.id} />
+              <button className="danger" type="submit">
+                {t("common.delete")}
+              </button>
+            </form>
+          </div>
+        )}
       </div>
 
       {m.status === "down" && m.lastError && (
         <div className="card" style={{ marginTop: 16, borderColor: "var(--down)" }}>
-          <strong className="error-text">Down:</strong> {m.lastError}
+          <strong className="error-text">{t("status.down")}:</strong> {m.lastError}
+        </div>
+      )}
+      {m.status === "maintenance" && (
+        <div className="card" style={{ marginTop: 16, borderColor: "var(--accent)" }}>
+          {t("monitor.inMaintenance")} <Link href="/dashboard/maintenance">{t("nav.maintenance")}</Link>
         </div>
       )}
 
       {m.type === "heartbeat" && (
         <div className="card" style={{ marginTop: 16 }}>
-          <strong>Heartbeat URL</strong>
+          <strong>{t("monitor.heartbeatUrl")}</strong>
           <p className="muted small">
-            Send a GET or POST request to this URL at least every {formatDuration(m.intervalSec)} (plus{" "}
-            {formatDuration(m.heartbeatGraceSec)} grace). Example cron line:
+            {t("monitor.heartbeatHelp", { interval: formatDuration(m.intervalSec), grace: formatDuration(m.heartbeatGraceSec) })}
           </p>
           <div className="copy mono">
             {appUrl}/api/heartbeat/{m.heartbeatToken}
@@ -88,36 +117,38 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
           <div className="copy mono" style={{ marginTop: 8 }}>
             curl -fsS -m 10 --retry 3 {appUrl}/api/heartbeat/{m.heartbeatToken} &gt; /dev/null
           </div>
-          <p className="muted small">Last heartbeat: {timeAgo(m.lastHeartbeatAt)}</p>
+          <p className="muted small">
+            {t("monitor.lastHeartbeat")}: {timeAgo(m.lastHeartbeatAt, locale)}
+          </p>
         </div>
       )}
 
       <div className="grid-4" style={{ marginTop: 16 }}>
         <div className="stat">
-          <div className="label">Uptime 24h</div>
-          <div className="value">{formatPercent(uptimePercent(incidents, m.activatedAt, 1))}</div>
+          <div className="label">{t("uptime.24h")}</div>
+          <div className="value">{formatPercent(uptimePercent(incidents, m.createdAt, 1), locale)}</div>
         </div>
         <div className="stat">
-          <div className="label">Uptime 7d</div>
-          <div className="value">{formatPercent(uptimePercent(incidents, m.activatedAt, 7))}</div>
+          <div className="label">{t("uptime.7d")}</div>
+          <div className="value">{formatPercent(uptimePercent(incidents, m.createdAt, 7), locale)}</div>
         </div>
         <div className="stat">
-          <div className="label">Uptime 30d</div>
-          <div className="value">{formatPercent(uptimePercent(incidents, m.activatedAt, 30))}</div>
+          <div className="label">{t("uptime.30d")}</div>
+          <div className="value">{formatPercent(uptimePercent(incidents, m.createdAt, 30), locale)}</div>
         </div>
         <div className="stat">
           {m.type === "ssl" ? (
             <>
-              <div className="label">Certificate expires</div>
+              <div className="label">{t("monitor.certExpires")}</div>
               <div className={`value ${sslDays !== null && sslDays <= 14 ? "error-text" : ""}`}>
-                {sslDays !== null ? `${sslDays} days` : "–"}
+                {sslDays !== null ? t("common.days", { n: sslDays }) : "–"}
               </div>
             </>
           ) : (
             <>
-              <div className="label">Last check</div>
+              <div className="label">{t("monitor.lastCheck")}</div>
               <div className="value" style={{ fontSize: 16 }}>
-                {timeAgo(m.type === "heartbeat" ? m.lastHeartbeatAt : m.lastCheckedAt)}
+                {timeAgo(m.type === "heartbeat" ? m.lastHeartbeatAt : m.lastCheckedAt, locale)}
               </div>
             </>
           )}
@@ -126,53 +157,59 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
 
       <div className="card" style={{ marginTop: 16 }}>
         <div className="row between">
-          <strong>Last 90 days</strong>
-          <span className="muted small">{formatPercent(uptimePercent(incidents, m.activatedAt, 90))}</span>
+          <strong>{t("uptime.last90")}</strong>
+          <span className="muted small">{formatPercent(uptimePercent(incidents, m.createdAt, 90), locale)}</span>
         </div>
         <div style={{ marginTop: 10 }}>
-          <UptimeBars bars={dailyBars(incidents, m.activatedAt, 90)} />
+          <UptimeBars bars={dailyBars(incidents, m.createdAt, 90)} />
         </div>
       </div>
 
       {m.type !== "heartbeat" && (
         <div className="card">
           <div className="row between">
-            <strong>Response time (24h)</strong>
+            <strong>{t("monitor.responseTime24h")}</strong>
             <span className="muted small">
               avg {stats?.avg ?? "–"} ms · min {stats?.min ?? "–"} ms · max {stats?.max ?? "–"} ms
             </span>
           </div>
           <div style={{ marginTop: 10 }}>
-            <ResponseChart points={points} />
+            <ResponseChart points={points} emptyLabel={t("monitor.notEnoughData")} />
           </div>
         </div>
       )}
 
-      <h2>Incidents</h2>
+      <h2>{t("incident.title")}</h2>
       <div className="card" style={{ padding: 0 }}>
         {incidents.length === 0 ? (
-          <div className="empty">No incidents in the last 90 days. 🎉</div>
+          <div className="empty">{t("incident.none")}</div>
         ) : (
           <table>
             <thead>
               <tr>
-                <th>Started</th>
-                <th>Duration</th>
-                <th>Cause</th>
+                <th>{t("incident.started")}</th>
+                <th>{t("incident.duration")}</th>
+                <th>{t("incident.cause")}</th>
+                <th>{t("incident.notes")}</th>
               </tr>
             </thead>
             <tbody>
-              {incidents.map((i) => (
+              {incidents.slice(0, 50).map((i) => (
                 <tr key={i.id}>
-                  <td>{formatDate(i.startedAt)}</td>
+                  <td>
+                    <Link href={`/dashboard/monitors/${m.id}/incidents/${i.id}`}>{formatDate(i.startedAt, locale)}</Link>
+                  </td>
                   <td>
                     {i.resolvedAt ? (
                       formatDuration((i.resolvedAt.getTime() - i.startedAt.getTime()) / 1000)
                     ) : (
-                      <span className="error-text">ongoing</span>
+                      <span className="error-text">{t("incident.ongoing")}</span>
                     )}
                   </td>
                   <td className="muted">{i.cause}</td>
+                  <td className="muted small">
+                    {i.rootCause ? `✓ ${t("incident.rootCause")}` : ""} {i.comments ? `💬 ${i.comments}` : ""}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -180,15 +217,39 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         )}
       </div>
 
+      <h2>{t("monitor.monthly")}</h2>
+      <div className="card" style={{ padding: 0 }}>
+        <table>
+          <thead>
+            <tr>
+              <th>{t("common.month")}</th>
+              <th>{t("common.uptime")}</th>
+              <th>{t("incident.downtime")}</th>
+              <th>{t("monitor.avgResponse")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {months.map((mo) => (
+              <tr key={mo.start.toISOString()}>
+                <td>{formatMonth(mo.start, locale)}</td>
+                <td>{formatPercent(mo.uptime, locale)}</td>
+                <td className="muted">{mo.downtime > 0 ? formatDuration(mo.downtime) : "–"}</td>
+                <td className="muted">{mo.avgMs !== null ? `${mo.avgMs} ms` : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
       {recentFailures.length > 0 && (
         <>
-          <h2>Recent failed checks</h2>
+          <h2>{t("monitor.recentFailures")}</h2>
           <div className="card" style={{ padding: 0 }}>
             <table>
               <tbody>
                 {recentFailures.map((f, idx) => (
                   <tr key={idx}>
-                    <td style={{ width: 200 }}>{formatDate(f.checkedAt)}</td>
+                    <td style={{ width: 200 }}>{formatDate(f.checkedAt, locale)}</td>
                     <td className="muted">{f.error}</td>
                   </tr>
                 ))}
@@ -198,12 +259,10 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         </>
       )}
 
-      <h2>Alerts</h2>
+      <h2>{t("nav.channels")}</h2>
       <div className="card">
         {channels.length === 0 ? (
-          <span className="muted">
-            No alert channels attached. <Link href={`/dashboard/monitors/${m.id}/edit`}>Add one</Link> to get notified.
-          </span>
+          <span className="muted">{t("monitor.noChannelsAttached")}</span>
         ) : (
           channels.map((c) => (
             <div key={c.name + c.type}>

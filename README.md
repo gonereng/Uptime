@@ -3,15 +3,46 @@
 Uptime monitoring SaaS, hosted on a single VPS in Germany. Feature set modelled on a typical "Solo" plan
 (50 monitors, 60-second checks, 3 status pages), minus anything that needs several monitoring locations.
 
-## MVP features
+## Features
 
 - **Monitors:** HTTP(S), keyword (present/absent), ping, TCP port, SSL certificate expiry, heartbeat (cron jobs)
 - **HTTP options:** method, custom headers, request body, accepted status codes, redirects, ignore TLS errors, timeout
-- **Alerts:** email, Telegram, Slack, Discord, generic JSON webhook, with a "send test" button
+- **Alerts:** email, Telegram, Slack, Discord, Microsoft Teams, Google Chat, Mattermost, ntfy, Pushover, Gotify,
+  Matrix, PagerDuty (EU/US), Opsgenie (EU/US) and a generic JSON webhook (Zapier, n8n, Make), with a "send test" button.
+  PagerDuty and Opsgenie alerts are resolved automatically when the monitor is back up.
 - **Alert events:** down, back up (with downtime duration), SSL certificate expiring (30/14/7/1 days)
-- **Dashboard:** status, uptime 24h/7d/30d/90d, 90-day bars, 24h response-time chart, incident history
-- **Public status pages:** `/s/<slug>`, overall status, 90-day bars, recent incidents (targets are never shown)
-- **Accounts:** email + password sign-up, sessions, per-user limits (monitors, status pages, minimum interval)
+- **Dashboard:** status, uptime 24h/7d/30d/90d, 90-day bars, 24h response-time chart, monthly report for 24 months
+- **Incidents:** root cause notes and team comments per monitor incident
+- **Teams:** organizations with members and roles (owner, admin, editor, viewer), email invitations,
+  switching between several organizations, audit log of all changes
+- **Maintenance windows:** one-off, daily or weekly. Monitors in maintenance are not alerted and don't count
+  as downtime; the window is announced on status pages and optionally emailed to subscribers
+- **Public status pages:** `/s/<slug>` or a custom domain, logo, accent colour, hidden branding (white label),
+  noindex option, German or English, incident announcements with updates, maintenance announcements,
+  email subscribers (double opt-in), cookieless view counter. Targets are never shown
+- **German and English UI:** German by default, chosen per user, cookie or browser language. Alerts and subscriber
+  emails use the organization's language
+- **GDPR:** Impressum, Datenschutzerklärung, AVV (DPA) and subprocessor pages filled from env vars, JSON export of
+  the organization or account, account and organization deletion, no tracking cookies on status pages
+
+## Limits
+
+Set in `.env`: `MAX_MONITORS_PER_ORG` (50), `MAX_STATUS_PAGES_PER_ORG` (20), `MAX_MEMBERS_PER_ORG` (3),
+`MAX_ORGS_PER_USER` (5), `MIN_INTERVAL_SEC` (60). See `lib/limits.ts`.
+
+## Custom domains for status pages
+
+Customers point a CNAME (or A/AAAA record) for e.g. `status.example.com` to your server and enter the domain on
+the status page. `proxy.ts` serves the page for that host. Caddy issues the certificate on demand, but only after
+asking `/api/domains/allowed`, so certificates are only requested for domains that belong to a status page.
+Set `SERVER_IPS` so the dashboard can show whether the DNS record is correct.
+
+## Legal pages
+
+`/impressum`, `/datenschutz`, `/avv` and `/subprocessors` are German templates filled from `LEGAL_NAME`,
+`LEGAL_ADDRESS`, `LEGAL_EMAIL`, `HOSTING_PROVIDER`, `MAIL_PROVIDER`, `SUBPROCESSORS` and the other `LEGAL_*`
+variables in `.env.example`. **They are templates, not legal advice.** Have them checked by a lawyer, then set
+`LEGAL_REVIEWED=true` to remove the notice shown on them.
 
 ## Avoiding false alarms with one location
 
@@ -46,7 +77,7 @@ Caddy (HTTPS) ──> app (Next.js: dashboard, status pages, heartbeat endpoint)
 - `migrations/`: plain SQL, applied in order by `npm run migrate`
 
 **Data retention:** raw check results are kept for `RAW_RETENTION_DAYS` (30). Daily aggregates
-(`daily_stats`: checks, successes, avg and p95 response time) are kept for 400 days. Uptime percentages
+(`daily_stats`: checks, successes, avg and p95 response time) are kept for `DAILY_RETENTION_DAYS` (760, about 25 months). Uptime percentages
 are calculated from incidents, so they stay accurate after raw data is deleted.
 
 ## Local development
@@ -63,7 +94,8 @@ npm run worker                    # in a second terminal
 npm test && npm run typecheck
 ```
 
-Without `SMTP_URL`, emails are printed to the worker log instead of being sent.
+Without `SMTP_URL`, emails are printed to the worker log instead of being sent. All emails (invitations,
+subscriber notifications) go through the `email_outbox` table, which the worker sends with retries.
 
 ## Deploying on the VPS
 
@@ -80,16 +112,13 @@ Migrations run automatically before the app and worker start.
 `docker compose exec -T db pg_dump -U uptime uptime | gzip > backup.sql.gz` sent off the server
 (e.g. to a Hetzner Storage Box).
 
-## Not in the MVP yet (roadmap)
+## Roadmap
 
-- Maintenance windows
 - Slow-response alerts, DNS record monitoring, UDP monitoring
 - Domain (WHOIS/RDAP) expiry monitoring
-- Repeated alerts while a monitor stays down
-- More channels: Microsoft Teams, Google Chat, Mattermost, Pushover, ntfy, SMS/voice (credit-based)
-- Status pages: custom domains (Caddy on-demand TLS), logo/branding, password protection, translations,
-  subscriber notifications
+- Repeated alerts while a monitor stays down, escalation
+- SMS/voice alerts (credit-based)
+- Password-protected status pages
 - Third-party service status monitoring (Statuspage APIs)
 - Billing (Stripe), plans and trials, password reset, email verification, 2FA
 - REST API with API keys, monthly email reports
-- Legal: Impressum, privacy policy, DPA (AV-Vertrag) template

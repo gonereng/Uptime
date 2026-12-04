@@ -1,31 +1,40 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { getT } from "@/lib/i18n/server";
+import { publicPageUrl } from "@/lib/statuspages";
 
 export default async function StatusPagesPage() {
-  const user = await requireUser();
-  const pages = await sql<{ id: number; title: string; slug: string; monitors: number }[]>`
-    select p.id, p.title, p.slug,
-      (select count(*)::int from status_page_monitors spm where spm.status_page_id = p.id) as monitors
-    from status_pages p where p.user_id = ${user.id} order by p.title`;
+  const ctx = await getCtx();
+  const { t } = await getT();
+  const pages = await sql<{ id: number; title: string; slug: string; customDomain: string | null; monitors: number; subscribers: number; views: number }[]>`
+    select p.id, p.title, p.slug, p.custom_domain,
+      (select count(*)::int from status_page_monitors spm where spm.status_page_id = p.id) as monitors,
+      (select count(*)::int from status_page_subscribers s where s.status_page_id = p.id and s.confirmed_at is not null) as subscribers,
+      (select coalesce(sum(views), 0)::int from status_page_views v where v.status_page_id = p.id and v.day > current_date - 30) as views
+    from status_pages p where p.org_id = ${ctx.org.id} order by p.title`;
   return (
     <>
       <div className="row between">
-        <h1>Status pages</h1>
-        <Link className="button" href="/dashboard/status-pages/new">
-          + New status page
-        </Link>
+        <h1>{t("nav.statusPages")}</h1>
+        {can(ctx, "editor") && (
+          <Link className="button" href="/dashboard/status-pages/new">
+            + {t("sp.new")}
+          </Link>
+        )}
       </div>
       <div className="card" style={{ padding: 0 }}>
         {pages.length === 0 ? (
-          <div className="empty">Share the status of your services with your customers.</div>
+          <div className="empty">{t("sp.empty")}</div>
         ) : (
           <table>
             <thead>
               <tr>
-                <th>Title</th>
-                <th>Public URL</th>
-                <th>Monitors</th>
+                <th>{t("sp.title")}</th>
+                <th>{t("sp.publicUrl")}</th>
+                <th>{t("nav.monitors")}</th>
+                <th>{t("sp.subscribers")}</th>
+                <th>{t("sp.views30d")}</th>
               </tr>
             </thead>
             <tbody>
@@ -35,11 +44,13 @@ export default async function StatusPagesPage() {
                     <Link href={`/dashboard/status-pages/${p.id}`}>{p.title}</Link>
                   </td>
                   <td>
-                    <a href={`/s/${p.slug}`} target="_blank" className="mono">
-                      /s/{p.slug}
+                    <a href={publicPageUrl(p)} target="_blank" className="mono small">
+                      {publicPageUrl(p).replace(/^https?:\/\//, "")}
                     </a>
                   </td>
                   <td>{p.monitors}</td>
+                  <td>{p.subscribers}</td>
+                  <td>{p.views}</td>
                 </tr>
               ))}
             </tbody>

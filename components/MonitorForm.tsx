@@ -1,8 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { saveMonitor, type MonitorFormState } from "@/app/actions/monitors";
-import { MONITOR_TYPE_LABELS, MONITOR_TYPES, type MonitorType } from "@/lib/types";
+import { saveMonitor } from "@/app/actions/monitors";
+import type { FormState } from "@/app/actions/types";
+import { MONITOR_TYPES, type MonitorType } from "@/lib/types";
+import { useT } from "./I18nProvider";
 import { SubmitButton } from "./SubmitButton";
 
 export type MonitorFormValues = {
@@ -26,16 +28,14 @@ export type MonitorFormValues = {
   channelIds: number[];
 };
 
-const INTERVALS = [
-  [60, "1 minute"],
-  [120, "2 minutes"],
-  [300, "5 minutes"],
-  [600, "10 minutes"],
-  [1800, "30 minutes"],
-  [3600, "1 hour"],
-  [21600, "6 hours"],
-  [86400, "1 day"],
-] as const;
+const INTERVALS = [60, 120, 300, 600, 1800, 3600, 21600, 86400];
+
+function intervalLabel(sec: number, t: ReturnType<typeof useT>["t"]) {
+  if (sec % 86400 === 0) return t("interval.days", { n: sec / 86400 });
+  if (sec % 3600 === 0) return t("interval.hours", { n: sec / 3600 });
+  if (sec % 60 === 0) return t("interval.minutes", { n: sec / 60 });
+  return t("interval.seconds", { n: sec });
+}
 
 export function MonitorForm({
   initial,
@@ -46,29 +46,30 @@ export function MonitorForm({
   channels: { id: number; name: string; type: string }[];
   minInterval: number;
 }) {
-  const [state, action] = useActionState<MonitorFormState, FormData>(saveMonitor, undefined);
+  const { t } = useT();
+  const [state, action] = useActionState<FormState, FormData>(saveMonitor, undefined);
   const [type, setType] = useState<MonitorType>(initial.type);
   const isHttp = type === "http" || type === "keyword";
   const err = (k: string) => state?.fieldErrors?.[k] && <div className="error-text">{state.fieldErrors[k]}</div>;
-  const intervals = INTERVALS.filter(([s]) => s >= minInterval);
-  if (!intervals.some(([s]) => s === initial.intervalSec)) intervals.push([initial.intervalSec, `${initial.intervalSec} seconds`] as never);
+  const intervals = INTERVALS.filter((s) => s >= minInterval);
+  if (!intervals.includes(initial.intervalSec)) intervals.push(initial.intervalSec);
 
   return (
     <form action={action} className="card">
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
       <div className="form-grid">
         <div className="field">
-          <label htmlFor="type">Monitor type</label>
+          <label htmlFor="type">{t("monitor.form.type")}</label>
           <select id="type" name="type" value={type} onChange={(e) => setType(e.target.value as MonitorType)}>
-            {MONITOR_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {MONITOR_TYPE_LABELS[t]}
+            {MONITOR_TYPES.map((mt) => (
+              <option key={mt} value={mt}>
+                {t(`monitor.type.${mt}`)}
               </option>
             ))}
           </select>
         </div>
         <div className="field">
-          <label htmlFor="name">Friendly name</label>
+          <label htmlFor="name">{t("monitor.form.name")}</label>
           <input id="name" name="name" type="text" defaultValue={initial.name} required maxLength={100} />
           {err("name")}
         </div>
@@ -76,7 +77,7 @@ export function MonitorForm({
 
       {isHttp && (
         <div className="field">
-          <label htmlFor="url">URL</label>
+          <label htmlFor="url">{t("monitor.form.url")}</label>
           <input id="url" name="url" type="text" placeholder="https://example.com" defaultValue={initial.url} />
           {err("url")}
         </div>
@@ -85,20 +86,20 @@ export function MonitorForm({
       {(type === "ping" || type === "port" || type === "ssl") && (
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="hostname">Hostname or IP</label>
+            <label htmlFor="hostname">{t("monitor.form.hostname")}</label>
             <input id="hostname" name="hostname" type="text" placeholder="example.com" defaultValue={initial.hostname} />
             {err("hostname")}
           </div>
           {(type === "port" || type === "ssl") && (
             <div className="field">
-              <label htmlFor="port">Port</label>
+              <label htmlFor="port">{t("monitor.form.port")}</label>
               <input
                 id="port"
                 name="port"
                 type="number"
                 min={1}
                 max={65535}
-                placeholder={type === "ssl" ? "443" : "e.g. 22"}
+                placeholder={type === "ssl" ? "443" : "22"}
                 defaultValue={initial.port}
               />
               {err("port")}
@@ -110,16 +111,16 @@ export function MonitorForm({
       {type === "keyword" && (
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="keyword">Keyword</label>
+            <label htmlFor="keyword">{t("monitor.form.keyword")}</label>
             <input id="keyword" name="keyword" type="text" defaultValue={initial.keyword} />
-            <div className="hint">Case-insensitive search in the response body.</div>
+            <div className="hint">{t("monitor.form.keywordHint")}</div>
             {err("keyword")}
           </div>
           <div className="field">
-            <label htmlFor="keywordMode">Alert when the keyword is</label>
+            <label htmlFor="keywordMode">{t("monitor.form.keywordMode")}</label>
             <select id="keywordMode" name="keywordMode" defaultValue={initial.keywordMode}>
-              <option value="present">missing (it should be present)</option>
-              <option value="absent">present (it should be absent)</option>
+              <option value="present">{t("monitor.form.keywordPresent")}</option>
+              <option value="absent">{t("monitor.form.keywordAbsent")}</option>
             </select>
           </div>
         </div>
@@ -127,11 +128,11 @@ export function MonitorForm({
 
       <div className="form-grid">
         <div className="field">
-          <label htmlFor="intervalSec">{type === "heartbeat" ? "Expected every" : "Check interval"}</label>
+          <label htmlFor="intervalSec">{type === "heartbeat" ? t("monitor.form.expectedEvery") : t("monitor.form.interval")}</label>
           <select id="intervalSec" name="intervalSec" defaultValue={initial.intervalSec}>
-            {intervals.map(([s, label]) => (
+            {intervals.map((s) => (
               <option key={s} value={s}>
-                {label}
+                {intervalLabel(s, t)}
               </option>
             ))}
           </select>
@@ -139,13 +140,13 @@ export function MonitorForm({
         </div>
         {type === "heartbeat" ? (
           <div className="field">
-            <label htmlFor="heartbeatGraceSec">Grace period (seconds)</label>
+            <label htmlFor="heartbeatGraceSec">{t("monitor.form.grace")}</label>
             <input id="heartbeatGraceSec" name="heartbeatGraceSec" type="number" min={0} defaultValue={initial.heartbeatGraceSec} />
-            <div className="hint">Extra time before a missed heartbeat counts as down.</div>
+            <div className="hint">{t("monitor.form.graceHint")}</div>
           </div>
         ) : (
           <div className="field">
-            <label htmlFor="timeoutSec">Timeout (seconds)</label>
+            <label htmlFor="timeoutSec">{t("monitor.form.timeout")}</label>
             <input id="timeoutSec" name="timeoutSec" type="number" min={1} max={60} defaultValue={initial.timeoutSec} />
           </div>
         )}
@@ -153,10 +154,10 @@ export function MonitorForm({
 
       {isHttp && (
         <details style={{ marginBottom: 14 }}>
-          <summary style={{ cursor: "pointer", marginBottom: 12 }}>Advanced HTTP settings</summary>
+          <summary style={{ cursor: "pointer", marginBottom: 12 }}>{t("monitor.form.advanced")}</summary>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="method">HTTP method</label>
+              <label htmlFor="method">{t("monitor.form.method")}</label>
               <select id="method" name="method" defaultValue={initial.method}>
                 {["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].map((m) => (
                   <option key={m}>{m}</option>
@@ -164,27 +165,27 @@ export function MonitorForm({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="expectedStatus">Accepted status codes</label>
+              <label htmlFor="expectedStatus">{t("monitor.form.statusCodes")}</label>
               <input id="expectedStatus" name="expectedStatus" type="text" defaultValue={initial.expectedStatus} />
-              <div className="hint">E.g. 200-299,301</div>
+              <div className="hint">{t("monitor.form.statusCodesHint")}</div>
               {err("expectedStatus")}
             </div>
           </div>
           <div className="field">
-            <label htmlFor="headers">Custom request headers</label>
+            <label htmlFor="headers">{t("monitor.form.headers")}</label>
             <textarea id="headers" name="headers" placeholder={"Authorization: Bearer …\nX-Custom: value"} defaultValue={initial.headers} />
             {err("headers")}
           </div>
           <div className="field">
-            <label htmlFor="body">Request body (for POST/PUT/PATCH)</label>
+            <label htmlFor="body">{t("monitor.form.body")}</label>
             <textarea id="body" name="body" defaultValue={initial.body} />
           </div>
           <div className="field">
             <label className="checkbox">
-              <input type="checkbox" name="followRedirects" defaultChecked={initial.followRedirects} /> Follow redirects
+              <input type="checkbox" name="followRedirects" defaultChecked={initial.followRedirects} /> {t("monitor.form.followRedirects")}
             </label>
             <label className="checkbox">
-              <input type="checkbox" name="ignoreTlsErrors" defaultChecked={initial.ignoreTlsErrors} /> Ignore SSL/TLS errors
+              <input type="checkbox" name="ignoreTlsErrors" defaultChecked={initial.ignoreTlsErrors} /> {t("monitor.form.ignoreTls")}
             </label>
           </div>
         </details>
@@ -197,9 +198,9 @@ export function MonitorForm({
       )}
 
       <div className="field">
-        <label>Alert channels</label>
+        <label>{t("nav.channels")}</label>
         {channels.length === 0 ? (
-          <div className="muted small">No alert channels yet. Add one under “Alert channels”.</div>
+          <div className="muted small">{t("monitor.form.noChannels")}</div>
         ) : (
           channels.map((c) => (
             <label key={c.id} className="checkbox">
@@ -211,7 +212,7 @@ export function MonitorForm({
       </div>
 
       {state?.error && <p className="error-text">{state.error}</p>}
-      <SubmitButton>{initial.id ? "Save changes" : "Create monitor"}</SubmitButton>
+      <SubmitButton>{initial.id ? t("common.saveChanges") : t("monitor.create")}</SubmitButton>
     </form>
   );
 }

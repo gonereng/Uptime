@@ -1,25 +1,28 @@
 import { notFound } from "next/navigation";
 import { MonitorForm } from "@/components/MonitorForm";
-import { requireUser } from "@/lib/auth";
+import { requirePageRole } from "@/lib/auth";
+import { getT } from "@/lib/i18n/server";
+import { limits } from "@/lib/limits";
 import { sql } from "@/lib/db";
 import type { Monitor } from "@/lib/types";
-import { MIN_INTERVAL_SEC, headersToText } from "@/lib/validation";
+import { headersToText } from "@/lib/validation";
 
 export default async function EditMonitorPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const ctx = await requirePageRole("editor");
+  const { t } = await getT();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const [m] = await sql<Monitor[]>`select * from monitors where id = ${id} and user_id = ${user.id}`;
+  const [m] = await sql<Monitor[]>`select * from monitors where id = ${id} and org_id = ${ctx.org.id}`;
   if (!m) notFound();
   const channels = await sql<{ id: number; name: string; type: string }[]>`
-    select id, name, type from alert_channels where user_id = ${user.id} order by name`;
+    select id, name, type from alert_channels where org_id = ${ctx.org.id} order by name`;
   const attached = await sql<{ channelId: number }[]>`select channel_id from monitor_channels where monitor_id = ${id}`;
   return (
     <>
-      <h1>Edit {m.name}</h1>
+      <h1>{t("monitor.editTitle", { name: m.name })}</h1>
       <MonitorForm
         channels={channels}
-        minInterval={MIN_INTERVAL_SEC}
+        minInterval={limits.minIntervalSec}
         initial={{
           id: m.id,
           name: m.name,

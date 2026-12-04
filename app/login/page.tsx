@@ -1,13 +1,19 @@
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/AuthForm";
-import { getUser } from "@/lib/auth";
+import { PublicShell } from "@/components/PublicShell";
+import { getUser, safeNext } from "@/lib/auth";
+import { getT } from "@/lib/i18n/server";
 
-export default async function LoginPage() {
-  if (await getUser()) redirect("/dashboard");
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; deleted?: string }> }) {
+  const sp = await searchParams;
+  const next = safeNext(sp.next) ?? undefined;
+  if (await getUser()) redirect(next ?? "/dashboard");
+  const { t } = await getT();
   return (
-    <main className="narrow">
-      <h1>Log in</h1>
-      <AuthForm mode="login" />
-    </main>
+    <PublicShell next={`/login${next ? `?next=${encodeURIComponent(next)}` : ""}`}>
+      <h1>{t("auth.loginTitle")}</h1>
+      {sp.deleted && <p className="ok-text">{t("account.deleted")}</p>}
+      <AuthForm mode="login" next={next} />
+    </PublicShell>
   );
 }

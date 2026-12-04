@@ -1,7 +1,9 @@
-import type { MonitorStatus } from "@/lib/types";
+"use client";
 
-const LABELS: Record<MonitorStatus, string> = { up: "Up", down: "Down", pending: "Pending", paused: "Paused" };
+import type { MonitorStatus } from "@/lib/types";
+import { useT } from "./I18nProvider";
 
 export function StatusBadge({ status }: { status: MonitorStatus }) {
-  return <span className={`badge ${status}`}>{LABELS[status]}</span>;
+  const { t } = useT();
+  return <span className={`badge ${status}`}>{t(`status.${status}`)}</span>;
 }

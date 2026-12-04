@@ -1,26 +1,32 @@
 import { z } from "zod";
+import { CHANNEL_FIELDS } from "./channels";
 import { parseStatusSpec } from "./checks/status";
-import { CHANNEL_TYPES, MONITOR_TYPES } from "./types";
+import type { TFn, TKey } from "./i18n";
+import { limits } from "./limits";
+import { CHANNEL_TYPES, MONITOR_TYPES, type ChannelType } from "./types";
 
-export const MIN_INTERVAL_SEC = Number(process.env.MIN_INTERVAL_SEC ?? 60);
-export const MAX_MONITORS_PER_USER = Number(process.env.MAX_MONITORS_PER_USER ?? 50);
+// Error messages are translation keys; translate them with `issueMessage`.
+export function issueMessage(t: TFn, message: string): string {
+  const [key, arg] = message.split("|");
+  return t(key as TKey, arg ? { n: arg } : undefined);
+}
 
 const hostname = z
   .string()
   .trim()
-  .min(1, "Hostname is required")
+  .min(1, "err.hostnameRequired")
   .max(253)
-  .regex(/^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+|[0-9a-fA-F:]+)$/, "Invalid hostname or IP address");
+  .regex(/^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+|[0-9a-fA-F:]+)$/, "err.hostnameInvalid");
 
 const httpUrl = z
   .string()
   .trim()
-  .url("Invalid URL")
-  .refine((u) => /^https?:\/\//i.test(u), "URL must start with http:// or https://");
+  .url("err.urlInvalid")
+  .refine((u) => /^https?:\/\//i.test(u), "err.urlProtocol");
 
 export const monitorSchema = z
   .object({
-    name: z.string().trim().min(1, "Name is required").max(100),
+    name: z.string().trim().min(1, "err.nameRequired").max(100),
     type: z.enum(MONITOR_TYPES),
     url: z.string().optional(),
     hostname: z.string().optional(),
@@ -30,7 +36,7 @@ export const monitorSchema = z
       .string()
       .trim()
       .default("200-399")
-      .refine((s) => parseStatusSpec(s) !== null, "Expected status must look like 200-299,301"),
+      .refine((s) => parseStatusSpec(s) !== null, "err.statusSpec"),
     keyword: z.string().trim().max(500).optional(),
     keywordMode: z.enum(["present", "absent"]).default("present"),
     headers: z.string().optional(),
@@ -38,7 +44,7 @@ export const monitorSchema = z
     followRedirects: z.boolean().default(true),
     ignoreTlsErrors: z.boolean().default(false),
     timeoutSec: z.coerce.number().int().min(1).max(60).default(10),
-    intervalSec: z.coerce.number().int().min(MIN_INTERVAL_SEC, `Minimum interval is ${MIN_INTERVAL_SEC} seconds`).max(86_400),
+    intervalSec: z.coerce.number().int().min(limits.minIntervalSec, `err.minInterval|${limits.minIntervalSec}`).max(86_400),
     heartbeatGraceSec: z.coerce.number().int().min(0).max(86_400).default(60),
     channelIds: z.array(z.coerce.number().int()).default([]),
   })
@@ -48,20 +54,20 @@ export const monitorSchema = z
       if (!r.success) ctx.addIssue({ code: "custom", path: ["url"], message: r.error.issues[0].message });
     }
     if (v.type === "keyword" && !v.keyword) {
-      ctx.addIssue({ code: "custom", path: ["keyword"], message: "Keyword is required" });
+      ctx.addIssue({ code: "custom", path: ["keyword"], message: "err.keywordRequired" });
     }
     if (v.type === "ping" || v.type === "port" || v.type === "ssl") {
       const r = hostname.safeParse(v.hostname ?? "");
       if (!r.success) ctx.addIssue({ code: "custom", path: ["hostname"], message: r.error.issues[0].message });
     }
     if (v.type === "port" && !v.port) {
-      ctx.addIssue({ code: "custom", path: ["port"], message: "Port is required" });
+      ctx.addIssue({ code: "custom", path: ["port"], message: "err.portRequired" });
     }
     if (v.headers?.trim()) {
       try {
         parseHeaders(v.headers);
-      } catch (e) {
-        ctx.addIssue({ code: "custom", path: ["headers"], message: (e as Error).message });
+      } catch {
+        ctx.addIssue({ code: "custom", path: ["headers"], message: "err.headers" });
       }
     }
   });
@@ -89,25 +95,46 @@ export function headersToText(headers: Record<string, string>): string {
     .join("\n");
 }
 
-const webhookUrl = z.string().trim().url("Invalid URL").refine((u) => u.startsWith("https://"), "Must be an https:// URL");
-
-export const channelSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("email"), name: z.string().trim().min(1).max(100), email: z.string().trim().email("Invalid email") }),
-  z.object({
-    type: z.literal("telegram"),
-    name: z.string().trim().min(1).max(100),
-    chatId: z.string().trim().regex(/^-?\d+$|^@\w+$/, "Chat ID must be a number or @channelname"),
-    botToken: z.string().trim().optional(),
-  }),
-  z.object({ type: z.literal("slack"), name: z.string().trim().min(1).max(100), webhookUrl }),
-  z.object({ type: z.literal("discord"), name: z.string().trim().min(1).max(100), webhookUrl }),
-  z.object({ type: z.literal("webhook"), name: z.string().trim().min(1).max(100), url: webhookUrl }),
-]);
-
-export const channelTypeSchema = z.enum(CHANNEL_TYPES);
+/** Validates a channel form against CHANNEL_FIELDS. Returns the config or an error key. */
+export function parseChannel(
+  raw: Record<string, unknown>,
+): { ok: true; type: ChannelType; name: string; config: Record<string, string> } | { ok: false; error: string } {
+  const type = String(raw.type ?? "");
+  if (!(CHANNEL_TYPES as readonly string[]).includes(type)) return { ok: false, error: "err.channelType" };
+  const name = String(raw.name ?? "").trim();
+  if (!name || name.length > 100) return { ok: false, error: "err.nameRequired" };
+  const config: Record<string, string> = {};
+  for (const f of CHANNEL_FIELDS[type as ChannelType]) {
+    const value = String(raw[f.name] ?? "").trim() || f.defaultValue || "";
+    if (!value) {
+      if (f.required) return { ok: false, error: "err.fieldRequired" };
+      continue;
+    }
+    if (value.length > 500) return { ok: false, error: "err.tooLong" };
+    if (f.kind === "email" && !z.string().email().safeParse(value).success) return { ok: false, error: "err.emailInvalid" };
+    if (f.kind === "url") {
+      const r = z.string().url().safeParse(value);
+      if (!r.success || !value.startsWith("https://")) return { ok: false, error: "err.httpsRequired" };
+    }
+    if (f.kind === "select" && !f.options!.some((o) => o.value === value)) return { ok: false, error: "err.fieldRequired" };
+    if (f.pattern && !f.pattern.test(value)) return { ok: false, error: "err.fieldFormat" };
+    config[f.name] = value;
+  }
+  if (type === "telegram" && !config.botToken && !process.env.TELEGRAM_BOT_TOKEN) return { ok: false, error: "err.fieldRequired" };
+  return { ok: true, type: type as ChannelType, name, config };
+}
 
 export const slugSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/, "Slug: 3-50 characters, lowercase letters, numbers and dashes");
+  .regex(/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/, "err.slug");
+
+export const domainSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(/^(?!-)([a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}$/, "err.domain");
+
+export const accentSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "err.color");

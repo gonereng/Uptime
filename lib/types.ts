@@ -1,19 +1,10 @@
 export const MONITOR_TYPES = ["http", "keyword", "ping", "port", "ssl", "heartbeat"] as const;
 export type MonitorType = (typeof MONITOR_TYPES)[number];
-export type MonitorStatus = "pending" | "up" | "down" | "paused";
-
-export const MONITOR_TYPE_LABELS: Record<MonitorType, string> = {
-  http: "HTTP(S)",
-  keyword: "Keyword",
-  ping: "Ping",
-  port: "Port",
-  ssl: "SSL certificate",
-  heartbeat: "Heartbeat (cron job)",
-};
+export type MonitorStatus = "pending" | "up" | "down" | "paused" | "maintenance";
 
 export type Monitor = {
   id: number;
-  userId: number;
+  orgId: number;
   name: string;
   type: MonitorType;
   url: string | null;
@@ -45,7 +36,10 @@ export type Monitor = {
   createdAt: Date;
 };
 
-export const CHANNEL_TYPES = ["email", "telegram", "slack", "discord", "webhook"] as const;
+export const CHANNEL_TYPES = [
+  "email", "telegram", "slack", "discord", "teams", "googlechat", "mattermost",
+  "ntfy", "pushover", "gotify", "matrix", "pagerduty", "opsgenie", "webhook",
+] as const;
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 export const CHANNEL_TYPE_LABELS: Record<ChannelType, string> = {
@@ -53,12 +47,21 @@ export const CHANNEL_TYPE_LABELS: Record<ChannelType, string> = {
   telegram: "Telegram",
   slack: "Slack",
   discord: "Discord",
-  webhook: "Webhook",
+  teams: "Microsoft Teams",
+  googlechat: "Google Chat",
+  mattermost: "Mattermost",
+  ntfy: "ntfy",
+  pushover: "Pushover",
+  gotify: "Gotify",
+  matrix: "Matrix",
+  pagerduty: "PagerDuty",
+  opsgenie: "Opsgenie",
+  webhook: "Webhook (Zapier, n8n, Make …)",
 };
 
 export type AlertChannel = {
   id: number;
-  userId: number;
+  orgId: number;
   type: ChannelType;
   name: string;
   config: Record<string, string>;
@@ -71,6 +74,7 @@ export type Incident = {
   startedAt: Date;
   resolvedAt: Date | null;
   cause: string | null;
+  rootCause: string | null;
 };
 
 export function monitorTarget(m: Pick<Monitor, "type" | "url" | "hostname" | "port" | "heartbeatToken">): string {

@@ -4,14 +4,23 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { sql } from "./db";
+import type { Locale } from "./i18n";
 
 const COOKIE = "session";
 const SESSION_DAYS = 30;
 
-const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+export const sha256 = (token: string) => createHash("sha256").update(token).digest("hex");
+export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
 const secureCookies = () => (process.env.APP_URL ?? "").startsWith("https://");
 
-export type SessionUser = { id: number; email: string };
+export type SessionUser = { id: number; email: string; language: Locale; currentOrgId: number | null };
+
+export const ROLES = ["owner", "admin", "editor", "viewer"] as const;
+export type Role = (typeof ROLES)[number];
+const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
+
+export type Org = { id: number; name: string; language: Locale };
+export type Ctx = { user: SessionUser; org: Org; role: Role };
 
 export async function hashPassword(password: string) {
   return bcrypt.hash(password, 12);
@@ -22,22 +31,16 @@ export async function verifyPassword(password: string, passwordHash: string) {
 }
 
 export async function createSession(userId: number) {
-  const token = randomBytes(32).toString("base64url");
+  const token = randomToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await sql`insert into sessions (id, user_id, expires_at) values (${hash(token)}, ${userId}, ${expires})`;
-  (await cookies()).set(COOKIE, token, {
-    httpOnly: true,
-    secure: secureCookies(),
-    sameSite: "lax",
-    path: "/",
-    expires,
-  });
+  await sql`insert into sessions (id, user_id, expires_at) values (${sha256(token)}, ${userId}, ${expires})`;
+  (await cookies()).set(COOKIE, token, { httpOnly: true, secure: secureCookies(), sameSite: "lax", path: "/", expires });
 }
 
 export async function destroySession() {
   const store = await cookies();
   const token = store.get(COOKIE)?.value;
-  if (token) await sql`delete from sessions where id = ${hash(token)}`;
+  if (token) await sql`delete from sessions where id = ${sha256(token)}`;
   store.delete(COOKIE);
 }
 
@@ -45,8 +48,8 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const [user] = await sql<SessionUser[]>`
-    select u.id, u.email from sessions s join users u on u.id = s.user_id
-    where s.id = ${hash(token)} and s.expires_at > now()`;
+    select u.id, u.email, u.language, u.current_org_id from sessions s join users u on u.id = s.user_id
+    where s.id = ${sha256(token)} and s.expires_at > now()`;
   return user ?? null;
 });
 
@@ -56,15 +59,76 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
-// Simple in-memory brute-force protection (single instance deployment).
+/** Creates an organization owned by the user and makes it their current one. */
+export async function createOrg(userId: number, name: string, language: Locale): Promise<number> {
+  return sql.begin(async (tx) => {
+    const [org] = await tx<{ id: number }[]>`insert into orgs (name, language) values (${name}, ${language}) returning id`;
+    await tx`insert into memberships (org_id, user_id, role) values (${org.id}, ${userId}, 'owner')`;
+    await tx`update users set current_org_id = ${org.id} where id = ${userId}`;
+    return org.id;
+  });
+}
+
+/** The signed-in user, their current organization and their role in it. */
+export const getCtx = cache(async (): Promise<Ctx> => {
+  const user = await requireUser();
+  const load = (orgId: number | null) => sql<(Org & { role: Role })[]>`
+    select o.id, o.name, o.language, m.role from memberships m join orgs o on o.id = m.org_id
+    where m.user_id = ${user.id} ${orgId ? sql`and o.id = ${orgId}` : sql``}
+    order by o.id limit 1`;
+  let [row] = await load(user.currentOrgId);
+  if (!row) {
+    // current org missing (removed from it, or never set): fall back to any membership, else a new org
+    [row] = await load(null);
+    if (!row) {
+      await createOrg(user.id, user.email.split("@")[0], user.language);
+      [row] = await load(null);
+    }
+    await sql`update users set current_org_id = ${row.id} where id = ${user.id}`;
+  }
+  const { role, ...org } = row;
+  return { user, org, role };
+});
+
+export function can(ctx: Pick<Ctx, "role">, min: Role): boolean {
+  return RANK[ctx.role] >= RANK[min];
+}
+
+export class ForbiddenError extends Error {
+  constructor() {
+    super("You do not have permission to do this.");
+  }
+}
+
+/** Context of the current org, requiring at least the given role. */
+export async function requireRole(min: Role): Promise<Ctx> {
+  const ctx = await getCtx();
+  if (!can(ctx, min)) throw new ForbiddenError();
+  return ctx;
+}
+
+/** Only allow same-site relative redirect targets. */
+export function safeNext(next: unknown): string | null {
+  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : null;
+}
+
+// Simple in-memory rate limiting (single instance deployment).
 const attempts = new Map<string, { count: number; resetAt: number }>();
 export function tooManyAttempts(key: string, max = 10, windowMs = 15 * 60_000): boolean {
   const now = Date.now();
   const entry = attempts.get(key);
   if (!entry || entry.resetAt < now) {
     attempts.set(key, { count: 1, resetAt: now + windowMs });
+    if (attempts.size > 10_000) for (const [k, v] of attempts) if (v.resetAt < now) attempts.delete(k);
     return false;
   }
   entry.count++;
   return entry.count > max;
+}
+
+/** For pages: like requireRole, but sends users without permission back to the dashboard. */
+export async function requirePageRole(min: Role): Promise<Ctx> {
+  const ctx = await getCtx();
+  if (!can(ctx, min)) redirect("/dashboard");
+  return ctx;
 }

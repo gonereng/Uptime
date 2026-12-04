@@ -3,7 +3,7 @@ import { sql } from "../lib/db";
 import type { Monitor } from "../lib/types";
 import { config } from "./config";
 import { health } from "./health";
-import { cleanup, evaluateHeartbeats, processResult, rollupDailyStats } from "./process";
+import { cleanup, evaluateHeartbeats, processOutbox, processResult, rollupDailyStats, syncMaintenance } from "./process";
 
 let inFlight = 0;
 let stopping = false;
@@ -14,7 +14,7 @@ async function claimDue(limit: number): Promise<Monitor[]> {
     update monitors set next_check_at = now() + make_interval(secs => interval_sec), last_checked_at = now()
     where id in (
       select id from monitors
-      where active and type <> 'heartbeat' and next_check_at <= now()
+      where active and type <> 'heartbeat' and status <> 'maintenance' and next_check_at <= now()
       order by next_check_at
       limit ${limit}
       for update skip locked)
@@ -75,7 +75,9 @@ await health.runCanaries();
 const timers = [
   every(1, "tick", tick),
   every(config.canaryIntervalSec, "canaries", () => health.runCanaries(), false),
+  every(10, "maintenance", syncMaintenance),
   every(10, "heartbeats", evaluateHeartbeats),
+  every(5, "outbox", () => processOutbox()),
   every(10, "worker-state", writeWorkerState),
   every(60, "watchdog", pingWatchdog),
   every(600, "rollup", rollupDailyStats),

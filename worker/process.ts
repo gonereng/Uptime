@@ -2,6 +2,8 @@ import type { CheckResult } from "../lib/checks";
 import { sql } from "../lib/db";
 import { markDown, markUp } from "../lib/incidents";
 import { notifyMonitor } from "../lib/notify";
+export { syncMaintenance } from "../lib/maintenance";
+export { processOutbox } from "../lib/outbox";
 import { monitorTarget, type Monitor } from "../lib/types";
 import { config } from "./config";
 import { health } from "./health";
@@ -71,7 +73,7 @@ async function handleSslExpiry(m: Monitor, expiresAt: Date) {
 export async function evaluateHeartbeats() {
   const overdue = await sql<Monitor[]>`
     select * from monitors
-    where type = 'heartbeat' and active and status <> 'down'
+    where type = 'heartbeat' and active and status not in ('down', 'maintenance')
       and greatest(coalesce(last_heartbeat_at, activated_at), activated_at)
           + make_interval(secs => interval_sec + heartbeat_grace_sec) < now()`;
   for (const m of overdue) {

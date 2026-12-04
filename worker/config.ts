@@ -12,7 +12,7 @@ export const config = {
   retryIntervalSec: num("RETRY_INTERVAL_SEC", 20),
   /** Raw check results are kept this long; older data only lives in daily_stats. */
   rawRetentionDays: num("RAW_RETENTION_DAYS", 30),
-  dailyRetentionDays: num("DAILY_RETENTION_DAYS", 400),
+  dailyRetentionDays: num("DAILY_RETENTION_DAYS", 760),
   /** host:port pairs the worker probes to detect problems with its own network. */
   canaryTargets: (process.env.CANARY_TARGETS ?? "1.1.1.1:443,8.8.8.8:443,9.9.9.9:443,www.cloudflare.com:443")
     .split(",")

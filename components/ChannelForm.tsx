@@ -1,84 +1,81 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { createChannel, testChannel, type ChannelFormState } from "@/app/actions/channels";
+import { createChannel, testChannel } from "@/app/actions/channels";
+import type { FormState } from "@/app/actions/types";
+import { CHANNEL_FIELDS } from "@/lib/channels";
 import { CHANNEL_TYPE_LABELS, CHANNEL_TYPES, type ChannelType } from "@/lib/types";
+import { useT } from "./I18nProvider";
 import { SubmitButton } from "./SubmitButton";
 
 export function ChannelForm({ hasDefaultTelegramBot }: { hasDefaultTelegramBot: boolean }) {
-  const [state, action] = useActionState<ChannelFormState, FormData>(createChannel, undefined);
+  const { t } = useT();
+  const [state, action] = useActionState<FormState, FormData>(createChannel, undefined);
   const [type, setType] = useState<ChannelType>("email");
   return (
-    <form action={action} className="card" key={state?.ok ? Date.now() : "form"}>
+    <form action={action} className="card" key={state?.ok ? JSON.stringify(state) + type : type}>
       <div className="form-grid">
         <div className="field">
-          <label htmlFor="ch-type">Type</label>
+          <label htmlFor="ch-type">{t("channel.type")}</label>
           <select id="ch-type" name="type" value={type} onChange={(e) => setType(e.target.value as ChannelType)}>
-            {CHANNEL_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {CHANNEL_TYPE_LABELS[t]}
+            {CHANNEL_TYPES.map((ct) => (
+              <option key={ct} value={ct}>
+                {CHANNEL_TYPE_LABELS[ct]}
               </option>
             ))}
           </select>
         </div>
         <div className="field">
-          <label htmlFor="ch-name">Name</label>
-          <input id="ch-name" name="name" type="text" placeholder="e.g. Ops team" required />
+          <label htmlFor="ch-name">{t("common.name")}</label>
+          <input id="ch-name" name="name" type="text" placeholder={t("channel.namePlaceholder")} required />
         </div>
       </div>
-      {type === "email" && (
-        <div className="field">
-          <label htmlFor="ch-email">Email address</label>
-          <input id="ch-email" name="email" type="email" required />
-        </div>
-      )}
-      {type === "telegram" && (
-        <div className="form-grid">
-          <div className="field">
-            <label htmlFor="ch-chat">Chat ID</label>
-            <input id="ch-chat" name="chatId" type="text" required />
-            <div className="hint">
-              {hasDefaultTelegramBot
-                ? "Message our bot, then use your chat ID (e.g. from @userinfobot)."
-                : "Your chat or group ID (e.g. from @userinfobot)."}
+      <div className="form-grid">
+        {CHANNEL_FIELDS[type].map((f) => {
+          const optionalBot = type === "telegram" && f.name === "botToken" && hasDefaultTelegramBot;
+          return (
+            <div className="field" key={f.name}>
+              <label htmlFor={`ch-${f.name}`}>
+                {t(f.label)} {!f.required || optionalBot ? <span className="muted small">({t("common.optional")})</span> : null}
+              </label>
+              {f.kind === "select" ? (
+                <select id={`ch-${f.name}`} name={f.name} defaultValue={f.defaultValue}>
+                  {f.options!.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`ch-${f.name}`}
+                  name={f.name}
+                  type={f.kind === "email" ? "email" : f.kind === "url" ? "url" : f.kind === "secret" ? "password" : "text"}
+                  autoComplete="off"
+                  required={f.required && !optionalBot}
+                  defaultValue={f.defaultValue}
+                  placeholder={f.placeholder}
+                />
+              )}
+              {f.hint && <div className="hint">{t(f.hint)}</div>}
             </div>
-          </div>
-          <div className="field">
-            <label htmlFor="ch-bot">Bot token {hasDefaultTelegramBot && "(optional)"}</label>
-            <input id="ch-bot" name="botToken" type="text" required={!hasDefaultTelegramBot} />
-            <div className="hint">From @BotFather.{hasDefaultTelegramBot && " Leave empty to use our bot."}</div>
-          </div>
-        </div>
-      )}
-      {(type === "slack" || type === "discord") && (
-        <div className="field">
-          <label htmlFor="ch-hook">Webhook URL</label>
-          <input id="ch-hook" name="webhookUrl" type="url" required placeholder="https://…" />
-          <div className="hint">
-            {type === "slack" ? "Slack → Apps → Incoming Webhooks." : "Discord → Channel settings → Integrations → Webhooks."}
-          </div>
-        </div>
-      )}
-      {type === "webhook" && (
-        <div className="field">
-          <label htmlFor="ch-url">URL</label>
-          <input id="ch-url" name="url" type="url" required placeholder="https://…" />
-          <div className="hint">We send a JSON POST request on every down, up and SSL warning event.</div>
-        </div>
-      )}
+          );
+        })}
+      </div>
       {state?.error && <p className="error-text">{state.error}</p>}
       {state?.ok && <p className="ok-text">{state.ok}</p>}
-      <SubmitButton>Add channel</SubmitButton>
+      <SubmitButton>{t("channel.add")}</SubmitButton>
     </form>
   );
 }
 
 export function TestChannelButton({ id }: { id: number }) {
-  const [state, action] = useActionState<ChannelFormState, FormData>(testChannel, undefined);
+  const { t } = useT();
+  const [state, action] = useActionState<FormState, FormData>(testChannel, undefined);
   return (
     <form action={action} className="inline-form">
       <input type="hidden" name="id" value={id} />
-      <SubmitButton className="secondary">Send test</SubmitButton>{" "}
+      <SubmitButton className="secondary small-btn">{t("channel.sendTest")}</SubmitButton>{" "}
       {state?.ok && <span className="ok-text small">{state.ok}</span>}
       {state?.error && <span className="error-text small">{state.error}</span>}
     </form>

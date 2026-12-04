@@ -1,14 +1,39 @@
-import { StatusPageForm } from "@/components/StatusPageForm";
-import { requireUser } from "@/lib/auth";
+import { saveStatusPage } from "@/app/actions/status-pages";
+import { ActionForm } from "@/components/ActionForm";
+import { StatusPageFields } from "@/components/StatusPageFields";
+import { requirePageRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { getT } from "@/lib/i18n/server";
+import { appUrl } from "@/lib/notify";
 
 export default async function NewStatusPage() {
-  const user = await requireUser();
-  const monitors = await sql<{ id: number; name: string }[]>`select id, name from monitors where user_id = ${user.id} order by name`;
+  const ctx = await requirePageRole("editor");
+  const { t } = await getT();
+  const monitors = await sql<{ id: number; name: string }[]>`select id, name from monitors where org_id = ${ctx.org.id} order by name`;
   return (
     <>
-      <h1>New status page</h1>
-      <StatusPageForm monitors={monitors} initial={{ title: "", slug: "", description: "", monitorIds: monitors.map((m) => m.id) }} />
+      <h1>{t("sp.new")}</h1>
+      <ActionForm action={saveStatusPage} submitLabel={t("sp.create")}>
+        <StatusPageFields
+          t={t}
+          appHost={new URL(appUrl()).hostname}
+          monitors={monitors}
+          v={{
+            title: "",
+            slug: "",
+            description: "",
+            language: ctx.org.language,
+            customDomain: "",
+            accentColor: "",
+            hideBranding: false,
+            noindex: false,
+            subscribersEnabled: true,
+            notifyOnDowntime: false,
+            hasLogo: false,
+            monitorIds: monitors.map((m) => m.id),
+          }}
+        />
+      </ActionForm>
     </>
   );
 }

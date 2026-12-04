@@ -100,3 +100,23 @@ button:disabled { opacity: .6; cursor: default; }
 .status-hero.down { background: rgb(239 68 68 / .12); color: var(--down); }
 .row > h1 { margin: 0; }
 .row:has(> h1) { margin-bottom: 16px; }
+.nav { flex-wrap: wrap; row-gap: 8px; }
+.small-btn { padding: 4px 10px; font-size: 13px; }
+.org-select { width: auto; padding: 4px 8px; font-weight: 600; }
+.org-name { font-weight: 600; color: var(--muted); }
+.legal-footer { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; padding: 24px; font-size: 12px; border-top: 1px solid var(--border); margin-top: 40px; }
+.legal-footer a { color: var(--muted); }
+.timeline { border-left: 2px solid var(--border); padding-left: 16px; margin-left: 4px; }
+.timeline .entry { margin-bottom: 16px; }
+.timeline .entry strong { text-transform: capitalize; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); }
+.tag.critical { color: var(--down); border-color: var(--down); }
+.tag.major { color: var(--warn); border-color: var(--warn); }
+.badge.maintenance { color: var(--accent); background: rgb(79 140 255 / .12); }
+.status-hero.maintenance { background: rgb(79 140 255 / .12); color: var(--accent); }
+.status-hero.partial { background: rgb(245 158 11 / .12); color: var(--warn); }
+.prose { white-space: pre-wrap; line-height: 1.6; }
+.legal { max-width: 800px; }
+.legal h2 { margin-top: 28px; }
+.legal p, .legal li { line-height: 1.7; }
+.notice { border-left: 3px solid var(--warn); padding: 8px 12px; background: rgb(245 158 11 / .08); margin-bottom: 16px; }
