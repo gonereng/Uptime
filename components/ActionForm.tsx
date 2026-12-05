@@ -26,6 +26,7 @@ export function ActionForm({
       {children}
       {state?.error && <p className="error-text">{state.error}</p>}
       {state?.ok && <p className="ok-text">{state.ok}</p>}
+      {state?.codes && <pre className="codes">{state.codes.join("\n")}</pre>}
       <SubmitButton className={submitClass}>{submitLabel}</SubmitButton>
     </form>
   );

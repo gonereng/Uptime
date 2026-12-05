@@ -114,6 +114,7 @@ export async function cleanup() {
   await sql`delete from daily_stats where day < current_date - ${config.dailyRetentionDays}::int`;
   await sql`delete from sessions where expires_at < now()`;
   await sql`delete from user_tokens where expires_at < now()`;
+  await sql`delete from login_challenges where expires_at < now()`;
   if (process.env.REQUIRE_EMAIL_VERIFICATION !== "false") {
     // accounts whose email was never confirmed, with organizations nobody else is in
     await sql.begin(async (tx) => {

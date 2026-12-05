@@ -25,7 +25,11 @@ Uptime monitoring SaaS, hosted on a single VPS in Germany. Feature set modelled 
 - **GDPR:** Impressum, Datenschutzerklärung, AVV (DPA) and subprocessor pages filled from env vars, JSON export of
   the organization or account, account and organization deletion, no tracking cookies on status pages
 - **Accounts:** email verification (unconfirmed accounts are deleted after 7 days), password reset by email,
-  "password changed" notice, all other sessions signed out after a reset
+  "password changed" notice, all other sessions signed out after a reset, changing the email address (confirmed
+  via the new address, the old one is told)
+- **Two-factor authentication:** TOTP with any authenticator app (QR code), 10 single-use recovery codes, codes
+  can't be reused, 5 attempts per login, email notice when turned on or off, 2FA shown per member on the team page.
+  A password reset doesn't skip 2FA. Secrets are encrypted with `APP_SECRET`
 
 ## Plans and billing
 
@@ -153,6 +157,6 @@ Migrations run automatically before the app and worker start.
 - SMS/voice alerts (credit-based)
 - Password-protected status pages
 - Third-party service status monitoring (Statuspage APIs)
-- 2FA, changing the account email address
+- Enforcing 2FA for all members of an organization, passkeys (WebAuthn)
 - Usage-based extras (SMS credits), dunning emails beyond the first failed payment
 - REST API with API keys, monthly email reports

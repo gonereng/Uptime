@@ -120,3 +120,5 @@ button:disabled { opacity: .6; cursor: default; }
 .legal h2 { margin-top: 28px; }
 .legal p, .legal li { line-height: 1.7; }
 .notice { border-left: 3px solid var(--warn); padding: 8px 12px; background: rgb(245 158 11 / .08); margin-bottom: 16px; }
+.codes { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; font-size: 15px; line-height: 1.7; columns: 2; max-width: 360px; }
+.qr { background: #fff; padding: 8px; border-radius: 8px; width: 200px; height: 200px; }

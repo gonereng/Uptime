@@ -1,18 +1,25 @@
-import { changePassword, deleteAccount } from "@/app/actions/account";
+import Link from "next/link";
+import { changePassword, deleteAccount, requestEmailChange } from "@/app/actions/account";
 import { deleteOrg, newOrg, updateOrg } from "@/app/actions/team";
 import { ActionForm } from "@/components/ActionForm";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { can, getCtx } from "@/lib/auth";
 import { getT } from "@/lib/i18n/server";
+import { sql } from "@/lib/db";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const ctx = await getCtx();
   const { t, locale } = await getT();
+  const emailResult = (await searchParams).email;
+  const [{ totpEnabledAt }] = await sql<{ totpEnabledAt: Date | null }[]>`select totp_enabled_at from users where id = ${ctx.user.id}`;
   return (
     <>
       <h1>{t("settings.title")}</h1>
 
       <h2>{t("settings.account")}</h2>
+      {emailResult === "changed" && <p className="ok-text">{t("account.emailChanged")}</p>}
+      {emailResult === "invalid" && <p className="error-text">{t("reset.invalid")}</p>}
+      {emailResult === "taken" && <p className="error-text">{t("auth.emailTaken")}</p>}
       <div className="card">
         <p>
           {t("auth.email")}: <strong>{ctx.user.email}</strong>
@@ -22,6 +29,31 @@ export default async function SettingsPage() {
           <LanguageSwitch locale={locale} signedIn />
         </div>
       </div>
+
+      <div className="card">
+        <div className="row between">
+          <span>
+            {t("twofa.title")}:{" "}
+            {totpEnabledAt ? <strong className="ok-text">{t("twofa.on")}</strong> : <strong className="muted">{t("twofa.off")}</strong>}
+          </span>
+          <Link className="button secondary" href="/dashboard/settings/2fa">
+            {totpEnabledAt ? t("twofa.manage") : t("twofa.setup")}
+          </Link>
+        </div>
+      </div>
+
+      <ActionForm action={requestEmailChange} submitLabel={t("account.changeEmail")} resetOnSuccess>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="newEmail">{t("account.newEmail")}</label>
+            <input id="newEmail" name="email" type="email" autoComplete="email" required />
+          </div>
+          <div className="field">
+            <label htmlFor="emailPassword">{t("settings.currentPassword")}</label>
+            <input id="emailPassword" name="password" type="password" autoComplete="current-password" required />
+          </div>
+        </div>
+      </ActionForm>
 
       <ActionForm action={changePassword} submitLabel={t("settings.changePassword")} resetOnSuccess>
         <div className="form-grid">

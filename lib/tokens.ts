@@ -1,8 +1,10 @@
 import { randomToken, sha256 } from "./auth";
 import { sql } from "./db";
 
-export type TokenKind = "verify" | "reset";
-const LIFETIME_MIN: Record<TokenKind, number> = { verify: 48 * 60, reset: 60 };
+export type TokenKind = "verify" | "reset" | "email_change";
+const LIFETIME_MIN: Record<TokenKind, number> = { verify: 48 * 60, reset: 60, email_change: 24 * 60 };
+
+// "email_change" tokens carry the new address; the others must match the current one
 
 /** Creates a single-use token for an email link. Older tokens of the same kind are invalidated. */
 export async function createUserToken(userId: number, email: string, kind: TokenKind): Promise<string> {
@@ -20,7 +22,8 @@ export async function createUserToken(userId: number, email: string, kind: Token
 export async function peekUserToken(token: string, kind: TokenKind) {
   const [row] = await sql<{ userId: number; email: string }[]>`
     select t.user_id, t.email from user_tokens t join users u on u.id = t.user_id
-    where t.token_hash = ${sha256(token)} and t.kind = ${kind} and t.expires_at > now() and u.email = t.email`;
+    where t.token_hash = ${sha256(token)} and t.kind = ${kind} and t.expires_at > now()
+      and (t.kind = 'email_change' or u.email = t.email)`;
   return row ?? null;
 }
 
@@ -29,7 +32,7 @@ export async function consumeUserToken(token: string, kind: TokenKind) {
   const [row] = await sql<{ userId: number; email: string; valid: boolean }[]>`
     delete from user_tokens t using users u
     where t.token_hash = ${sha256(token)} and t.kind = ${kind} and u.id = t.user_id
-    returning t.user_id, t.email, t.expires_at > now() and u.email = t.email as valid`;
+    returning t.user_id, t.email, t.expires_at > now() and (t.kind = 'email_change' or u.email = t.email) as valid`;
   return row?.valid ? { userId: row.userId, email: row.email } : null;
 }
 

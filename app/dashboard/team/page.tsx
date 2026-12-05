@@ -10,8 +10,8 @@ export default async function TeamPage() {
   const ctx = await getCtx();
   const { t, locale } = await getT();
   const admin = can(ctx, "admin");
-  const members = await sql<{ userId: number; email: string; role: Role; createdAt: Date }[]>`
-    select m.user_id, u.email, m.role, m.created_at from memberships m join users u on u.id = m.user_id
+  const members = await sql<{ userId: number; email: string; role: Role; createdAt: Date; twofa: boolean }[]>`
+    select m.user_id, u.email, m.role, m.created_at, u.totp_enabled_at is not null as twofa from memberships m join users u on u.id = m.user_id
     where m.org_id = ${ctx.org.id} order by m.created_at`;
   const invites = await sql<{ id: number; email: string; role: Role; expiresAt: Date }[]>`
     select id, email, role, expires_at from invitations where org_id = ${ctx.org.id} and expires_at > now() order by created_at`;
@@ -36,7 +36,8 @@ export default async function TeamPage() {
             {members.map((m) => (
               <tr key={m.userId}>
                 <td>
-                  {m.email} {m.userId === ctx.user.id && <span className="muted small">({t("team.you")})</span>}
+                  {m.email} {m.userId === ctx.user.id && <span className="muted small">({t("team.you")})</span>}{" "}
+                  {m.twofa && <span className="tag">2FA</span>}
                 </td>
                 <td>
                   {admin && m.userId !== ctx.user.id && (m.role !== "owner" || can(ctx, "owner")) ? (

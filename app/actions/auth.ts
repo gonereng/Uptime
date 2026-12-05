@@ -9,6 +9,7 @@ import { isLocale, localeFromHeader, translator, type Locale } from "@/lib/i18n"
 import { appUrl } from "@/lib/notify";
 import { enqueueEmail } from "@/lib/outbox";
 import { consumeUserToken, createUserToken } from "@/lib/tokens";
+import { startLoginChallenge } from "@/lib/twofactor";
 import { getT } from "@/lib/i18n/server";
 import type { FormState } from "./types";
 
@@ -56,13 +57,18 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (tooManyAttempts(`login:${email}`)) return { error: t("auth.tooMany") };
-  const [user] = await sql<{ id: number; passwordHash: string }[]>`
-    select id, password_hash from users where email = ${email}`;
+  const [user] = await sql<{ id: number; passwordHash: string; totpEnabledAt: Date | null }[]>`
+    select id, password_hash, totp_enabled_at from users where email = ${email}`;
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     return { error: t("auth.invalid") };
   }
+  const next = safeNext(formData.get("next"));
+  if (user.totpEnabledAt) {
+    await startLoginChallenge(user.id);
+    redirect(`/login/2fa${next ? `?next=${encodeURIComponent(next)}` : ""}`);
+  }
   await createSession(user.id);
-  redirect(safeNext(formData.get("next")) ?? "/dashboard");
+  redirect(next ?? "/dashboard");
 }
 
 const clientIp = async () => (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
@@ -107,13 +113,15 @@ export async function resetPassword(_: FormState, formData: FormData): Promise<F
   if (tooManyAttempts(`reset-submit:${await clientIp()}`, 20, 60 * 60_000)) return { error: t("auth.tooMany") };
   const row = await consumeUserToken(String(formData.get("token") ?? ""), "reset");
   if (!row) return { error: t("reset.invalid") };
-  const [user] = await sql<{ language: Locale }[]>`
+  const [user] = await sql<{ language: Locale; totpEnabledAt: Date | null }[]>`
     update users set password_hash = ${await hashPassword(password)},
       email_verified_at = coalesce(email_verified_at, now()) -- the link proves access to the inbox
-    where id = ${row.userId} returning language`;
+    where id = ${row.userId} returning language, totp_enabled_at`;
   await sql`delete from sessions where user_id = ${row.userId}`;
   const mt = translator(user.language);
   await enqueueEmail(row.email, mt("reset.changedEmail.subject"), mt("reset.changedEmail.body", { link: `${appUrl()}/forgot-password` }));
+  // with 2FA, the email link alone must not be enough to get in
+  if (user.totpEnabledAt) redirect("/login?reset=1");
   await createSession(row.userId);
   redirect("/dashboard");
 }
