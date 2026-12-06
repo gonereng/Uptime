@@ -46,6 +46,7 @@ export const monitorSchema = z
     intervalSec: z.coerce.number().int().min(30, "err.minInterval|30").max(86_400), // plan minimum is checked in the action
     heartbeatGraceSec: z.coerce.number().int().min(0).max(86_400).default(60),
     channelIds: z.array(z.coerce.number().int()).default([]),
+    escalationPolicyId: z.coerce.number().int().positive().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.type === "http" || v.type === "keyword") {

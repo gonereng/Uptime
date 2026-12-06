@@ -1,6 +1,5 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { audit } from "@/lib/audit";
@@ -8,8 +7,9 @@ import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { closeOpenIncident } from "@/lib/incidents";
+import { isPassive, monitorFields, newMonitorToken, pauseMonitor, resumeMonitor } from "@/lib/monitors";
 import type { Monitor } from "@/lib/types";
-import { issueMessage, monitorSchema, parseHeaders } from "@/lib/validation";
+import { issueMessage, monitorSchema } from "@/lib/validation";
 import { guarded } from "./guard";
 import type { FormState } from "./types";
 
@@ -36,6 +36,7 @@ function readForm(formData: FormData) {
     intervalSec: str("intervalSec"),
     heartbeatGraceSec: str("heartbeatGraceSec"),
     channelIds: formData.getAll("channelIds").map(String),
+    escalationPolicyId: str("escalationPolicyId"),
   };
 }
 
@@ -51,29 +52,16 @@ export async function saveMonitor(_: FormState, formData: FormData): Promise<For
       return { error: t("err.fixFields"), fieldErrors };
     }
     const v = parsed.data;
-    if (v.type !== "heartbeat" && v.intervalSec < ctx.limits.minIntervalSec) {
+    if ((v.type === "external" || v.escalationPolicyId) && !ctx.limits.enterprise) return { error: t("billing.featureNotInPlan") };
+    if (v.escalationPolicyId) {
+      const [p] = await sql`select 1 from escalation_policies where id = ${v.escalationPolicyId} and org_id = ${ctx.org.id}`;
+      if (!p) return { error: t("err.notFound") };
+    }
+    if (!isPassive(v.type) && v.intervalSec < ctx.limits.minIntervalSec) {
       const msg = t("err.minInterval", { n: ctx.limits.minIntervalSec });
       return { error: t("err.fixFields"), fieldErrors: { intervalSec: msg } };
     }
-    const isHttp = v.type === "http" || v.type === "keyword";
-    const fields = {
-      name: v.name,
-      type: v.type,
-      url: isHttp ? v.url!.trim() : null,
-      hostname: ["ping", "port", "ssl"].includes(v.type) ? v.hostname!.trim().replace(/^\[|\]$/g, "") : null,
-      port: v.type === "port" ? v.port! : v.type === "ssl" ? (v.port ?? 443) : null,
-      method: isHttp ? v.method : "GET",
-      expectedStatus: v.expectedStatus,
-      keyword: v.type === "keyword" ? v.keyword! : null,
-      keywordMode: v.keywordMode,
-      headers: isHttp ? parseHeaders(v.headers) : {},
-      body: isHttp ? (v.body ?? null) : null,
-      followRedirects: v.followRedirects,
-      ignoreTlsErrors: v.ignoreTlsErrors,
-      timeoutMs: v.timeoutSec * 1000,
-      intervalSec: v.intervalSec,
-      heartbeatGraceSec: v.heartbeatGraceSec,
-    };
+    const fields = monitorFields(v);
 
     let monitorId: number;
     if (id === null) {
@@ -84,7 +72,7 @@ export async function saveMonitor(_: FormState, formData: FormData): Promise<For
           ...fields,
           headers: sql.json(fields.headers),
           orgId: ctx.org.id,
-          heartbeatToken: v.type === "heartbeat" ? randomBytes(18).toString("base64url") : null,
+          heartbeatToken: isPassive(v.type) ? newMonitorToken() : null,
         })}
         returning id`;
       monitorId = row.id;
@@ -98,7 +86,7 @@ export async function saveMonitor(_: FormState, formData: FormData): Promise<For
         ) || JSON.stringify(existing.headers) !== JSON.stringify(fields.headers);
       await sql`
         update monitors set ${sql({ ...fields, headers: sql.json(fields.headers) })},
-          heartbeat_token = coalesce(heartbeat_token, ${v.type === "heartbeat" ? randomBytes(18).toString("base64url") : null}),
+          heartbeat_token = coalesce(heartbeat_token, ${isPassive(v.type) ? newMonitorToken() : null}),
           next_check_at = now()
         where id = ${id}`;
       if (checkChanged && existing.active && existing.status !== "maintenance") {
@@ -130,15 +118,8 @@ export async function togglePause(formData: FormData) {
   const id = Number(formData.get("id"));
   const [m] = await sql<{ active: boolean; name: string }[]>`select active, name from monitors where id = ${id} and org_id = ${ctx.org.id}`;
   if (!m) return;
-  if (m.active) {
-    await closeOpenIncident(id);
-    await sql`update monitors set active = false, status = 'paused', paused_by_plan = false where id = ${id}`;
-  } else {
-    const [{ active }] = await sql<{ active: number }[]>`select count(*)::int as active from monitors where org_id = ${ctx.org.id} and active`;
-    if (active >= ctx.limits.monitors) redirect(`/dashboard/monitors/${id}?limit=1`);
-    await sql`update monitors set active = true, status = 'pending', consecutive_failures = 0,
-                activated_at = now(), next_check_at = now(), paused_by_plan = false where id = ${id}`;
-  }
+  if (m.active) await pauseMonitor(id);
+  else if (!(await resumeMonitor(ctx.org.id, id, ctx.limits.monitors))) redirect(`/dashboard/monitors/${id}?limit=1`);
   await audit(ctx, m.active ? "monitor.paused" : "monitor.resumed", { id, name: m.name });
   revalidatePath(`/dashboard/monitors/${id}`);
   revalidatePath("/dashboard");

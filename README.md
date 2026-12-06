@@ -31,33 +31,59 @@ Uptime monitoring SaaS, hosted on a single VPS in Germany. Feature set modelled 
   can't be reused, 5 attempts per login, email notice when turned on or off, 2FA shown per member on the team page.
   A password reset doesn't skip 2FA. Secrets are encrypted with `APP_SECRET`
 
+### Incident management (Business plan)
+
+- **On-call schedules:** daily or weekly rotations with a handoff day and time in `APP_TIMEZONE` (stays at 09:00
+  across daylight saving), overrides for holidays and swaps, upcoming shifts
+- **Escalation policies:** up to 5 levels, each paging on-call schedules, people and/or channels, with a delay before
+  the next level and up to 5 repeats. A monitor uses a policy in addition to its own channels. Paged people get an
+  email plus the personal channels they picked under On-call → "My notification channels"
+- **Acknowledge** from the dashboard, the API or the link in every down alert (`/ack/<token>`, a button rather than a
+  GET so mail link scanners can't acknowledge). Acknowledging stops the escalation
+- **Incidents:** severity (critical/major/minor), assignee, one timeline of pages, acknowledgement, changes and
+  comments, postmortem (summary, impact, root cause, resolution, lessons learned), action items with owner and due
+  date, Markdown export for wikis and tickets
+- **REST API** (`/api/v1`): API keys per organization (read-only or read/write, stored hashed, 600 requests/min):
+  monitors (list, get, create, delete, pause, resume), incidents (list, acknowledge, resolve), who is on call.
+  The reference is in the app under API
+- **Events from other tools:** monitors of type "External events" get an events URL that takes Prometheus
+  Alertmanager and Grafana webhooks or `{"action": "trigger" | "resolve", "summary": …, "severity": …}`. A firing
+  alert opens an incident with escalation, a resolved one closes it; repeated firings are deduplicated
+- **Reports:** MTTA, MTTR, downtime and uptime per monitor, pages per person (and how many outside office hours),
+  for 7/30/90/365 days, CSV export
+- **Organization security:** require 2FA for all members (members without it are sent to a setup page), audit log
+  retention (90 days to forever), audit log CSV export
+
+SSO/SAML and SCIM are not included.
+
 ## Plans and billing
 
 Billing uses Stripe Checkout, the Stripe customer portal (plan changes, payment method, invoices, cancellation)
 and webhooks. Without `STRIPE_SECRET_KEY` billing is switched off and every organization gets the limits from
 `.env` (`MAX_MONITORS_PER_ORG`, `MAX_STATUS_PAGES_PER_ORG`, `MAX_MEMBERS_PER_ORG`, `MIN_INTERVAL_SEC`).
 
-| | Free | Solo | Team |
-|---|---|---|---|
-| Monitors | 10 | 50 | 100 |
-| Shortest interval | 5 min | 1 min | 1 min |
-| Status pages | 1 | 3 | 20 |
-| Team members | 1 | 1 | 5 |
-| Custom domain, hide branding, subscribers | – | – | ✓ |
+| | Free | Solo | Team | Business |
+|---|---|---|---|---|
+| Monitors | 10 | 50 | 100 | 250 |
+| Shortest interval | 5 min | 1 min | 1 min | 30 s |
+| Status pages | 1 | 3 | 20 | 50 |
+| Team members | 1 | 1 | 5 | 25 |
+| Custom domain, hide branding, subscribers | – | – | ✓ | ✓ |
+| On-call, escalation, postmortems, API, events, reports, enforced 2FA | – | – | – | ✓ |
 
-The limits live in `lib/plans.ts`. A new user's first organization gets a `TRIAL_DAYS` (14) trial of Team.
+The limits live in `lib/plans.ts`. A new user's first organization gets a `TRIAL_DAYS` (14) trial of Business.
 When a trial or subscription ends, intervals are raised to the plan minimum and the newest monitors over the
 limit are paused (not deleted); they resume automatically after an upgrade. Features the plan lacks are ignored
 on public pages and in subscriber emails, but their settings are kept.
 
 **Stripe setup:**
 
-1. Create two products (Solo, Team), each with a monthly and a yearly price, and put the price IDs in
+1. Create three products (Solo, Team, Business), each with a monthly and a yearly price, and put the price IDs in
    `STRIPE_PRICE_*`. Prices are shown as entered in Stripe; for B2B set the tax behavior to "exclusive".
 2. Add a webhook endpoint `https://<DOMAIN>/api/stripe/webhook` with the events `checkout.session.completed`,
    `customer.subscription.created/updated/deleted/paused/resumed` and `invoice.payment_failed`, and put its
    signing secret in `STRIPE_WEBHOOK_SECRET`.
-3. Configure the customer portal in Stripe (allow plan switching between the four prices, cancellation at
+3. Configure the customer portal in Stripe (allow plan switching between the six prices, cancellation at
    period end, invoice history).
 4. Optional: enable Stripe Tax and set `STRIPE_AUTOMATIC_TAX=true`. Checkout always collects the billing
    address and VAT ID.
@@ -153,10 +179,10 @@ Migrations run automatically before the app and worker start.
 
 - Slow-response alerts, DNS record monitoring, UDP monitoring
 - Domain (WHOIS/RDAP) expiry monitoring
-- Repeated alerts while a monitor stays down, escalation
+- SSO (SAML/OIDC) and SCIM provisioning
 - SMS/voice alerts (credit-based)
 - Password-protected status pages
 - Third-party service status monitoring (Statuspage APIs)
-- Enforcing 2FA for all members of an organization, passkeys (WebAuthn)
+- Passkeys (WebAuthn)
 - Usage-based extras (SMS credits), dunning emails beyond the first failed payment
-- REST API with API keys, monthly email reports
+- Monthly email reports, API endpoints for status pages and maintenance windows

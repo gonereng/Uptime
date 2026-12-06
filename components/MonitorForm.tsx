@@ -26,6 +26,7 @@ export type MonitorFormValues = {
   intervalSec: number;
   heartbeatGraceSec: number;
   channelIds: number[];
+  escalationPolicyId: number | null;
 };
 
 const INTERVALS = [60, 120, 300, 600, 1800, 3600, 21600, 86400];
@@ -41,10 +42,14 @@ export function MonitorForm({
   initial,
   channels,
   minInterval,
+  policies = [],
+  enterprise = false,
 }: {
   initial: MonitorFormValues;
   channels: { id: number; name: string; type: string }[];
   minInterval: number;
+  policies?: { id: number; name: string }[];
+  enterprise?: boolean;
 }) {
   const { t } = useT();
   const [state, action] = useActionState<FormState, FormData>(saveMonitor, undefined);
@@ -61,7 +66,7 @@ export function MonitorForm({
         <div className="field">
           <label htmlFor="type">{t("monitor.form.type")}</label>
           <select id="type" name="type" value={type} onChange={(e) => setType(e.target.value as MonitorType)}>
-            {MONITOR_TYPES.map((mt) => (
+            {MONITOR_TYPES.filter((mt) => mt !== "external" || enterprise || initial.type === "external").map((mt) => (
               <option key={mt} value={mt}>
                 {t(`monitor.type.${mt}`)}
               </option>
@@ -126,6 +131,12 @@ export function MonitorForm({
         </div>
       )}
 
+      {type === "external" ? (
+        <>
+          <p className="muted small">{t("monitor.externalHint")}</p>
+          <input type="hidden" name="intervalSec" value={Math.max(300, initial.intervalSec)} />
+        </>
+      ) : (
       <div className="form-grid">
         <div className="field">
           <label htmlFor="intervalSec">{type === "heartbeat" ? t("monitor.form.expectedEvery") : t("monitor.form.interval")}</label>
@@ -151,6 +162,7 @@ export function MonitorForm({
           </div>
         )}
       </div>
+      )}
 
       {isHttp && (
         <details style={{ marginBottom: 14 }}>
@@ -210,6 +222,21 @@ export function MonitorForm({
           ))
         )}
       </div>
+
+      {enterprise && (
+        <div className="field">
+          <label htmlFor="escalationPolicyId">{t("escalation.policy")}</label>
+          <select id="escalationPolicyId" name="escalationPolicyId" defaultValue={initial.escalationPolicyId ?? ""}>
+            <option value="">{t("escalation.none")}</option>
+            {policies.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <div className="hint">{t("escalation.policyHint")}</div>
+        </div>
+      )}
 
       {state?.error && <p className="error-text">{state.error}</p>}
       <SubmitButton>{initial.id ? t("common.saveChanges") : t("monitor.create")}</SubmitButton>

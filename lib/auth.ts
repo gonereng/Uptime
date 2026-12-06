@@ -14,7 +14,14 @@ export const sha256 = (token: string) => createHash("sha256").update(token).dige
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
 const secureCookies = () => (process.env.APP_URL ?? "").startsWith("https://");
 
-export type SessionUser = { id: number; email: string; language: Locale; currentOrgId: number | null; emailVerifiedAt: Date | null };
+export type SessionUser = {
+  id: number;
+  email: string;
+  language: Locale;
+  currentOrgId: number | null;
+  emailVerifiedAt: Date | null;
+  totpEnabledAt: Date | null;
+};
 
 export const ROLES = ["owner", "admin", "editor", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
@@ -51,7 +58,7 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const [user] = await sql<SessionUser[]>`
-    select u.id, u.email, u.language, u.current_org_id, u.email_verified_at from sessions s join users u on u.id = s.user_id
+    select u.id, u.email, u.language, u.current_org_id, u.email_verified_at, u.totp_enabled_at from sessions s join users u on u.id = s.user_id
     where s.id = ${sha256(token)} and s.expires_at > now()`;
   return user ?? null;
 });
@@ -68,7 +75,7 @@ export async function createOrg(userId: number, name: string, language: Locale, 
   return sql.begin(async (tx) => {
     const [org] = await tx<{ id: number }[]>`
       insert into orgs (name, language, trial_ends_at, effective_plan)
-      values (${name}, ${language}, ${trial ? new Date(Date.now() + TRIAL_DAYS * 86_400_000) : null}, ${trial ? "team" : "free"})
+      values (${name}, ${language}, ${trial ? new Date(Date.now() + TRIAL_DAYS * 86_400_000) : null}, ${trial ? "business" : "free"})
       returning id`;
     await tx`insert into memberships (org_id, user_id, role) values (${org.id}, ${userId}, 'owner')`;
     await tx`update users set current_org_id = ${org.id} where id = ${userId}`;
@@ -80,8 +87,8 @@ export async function createOrg(userId: number, name: string, language: Locale, 
 export const getCtx = cache(async (): Promise<Ctx> => {
   const user = await requireUser();
   if (!user.emailVerifiedAt && verificationRequired()) redirect("/verify-email");
-  const load = (orgId: number | null) => sql<(Org & { role: Role })[]>`
-    select o.id, o.name, o.language, o.effective_plan, m.role from memberships m join orgs o on o.id = m.org_id
+  const load = (orgId: number | null) => sql<(Org & { role: Role; require2fa: boolean })[]>`
+    select o.id, o.name, o.language, o.effective_plan, o.require_2fa, m.role from memberships m join orgs o on o.id = m.org_id
     where m.user_id = ${user.id} ${orgId ? sql`and o.id = ${orgId}` : sql``}
     order by o.id limit 1`;
   let [row] = await load(user.currentOrgId);
@@ -94,9 +101,12 @@ export const getCtx = cache(async (): Promise<Ctx> => {
     }
     await sql`update users set current_org_id = ${row.id} where id = ${user.id}`;
   }
-  const { role, ...org } = row;
+  const { role, require2fa, ...org } = row;
   const plan = effectivePlan(org);
-  return { user, org, role, plan, limits: planLimits(plan) };
+  const limits = planLimits(plan);
+  // the organization requires two-factor authentication of all members
+  if (require2fa && limits.enterprise && !user.totpEnabledAt) redirect("/setup-2fa");
+  return { user, org, role, plan, limits };
 });
 
 export function can(ctx: Pick<Ctx, "role">, min: Role): boolean {

@@ -19,6 +19,7 @@ export async function runCheck(m: Monitor): Promise<CheckResult> {
     case "ssl":
       return checkSsl(m);
     case "heartbeat":
-      throw new Error("Heartbeat monitors are passive and not checked by the worker");
+    case "external":
+      throw new Error("Heartbeat and external monitors are passive and not checked by the worker");
   }
 }

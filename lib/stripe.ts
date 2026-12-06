@@ -46,6 +46,7 @@ export type Interval = "month" | "year";
 const PRICE_ENV: Record<PaidPlan, Record<Interval, string>> = {
   solo: { month: "STRIPE_PRICE_SOLO_MONTHLY", year: "STRIPE_PRICE_SOLO_YEARLY" },
   team: { month: "STRIPE_PRICE_TEAM_MONTHLY", year: "STRIPE_PRICE_TEAM_YEARLY" },
+  business: { month: "STRIPE_PRICE_BUSINESS_MONTHLY", year: "STRIPE_PRICE_BUSINESS_YEARLY" },
 };
 
 export function priceIdFor(plan: PaidPlan, interval: Interval): string | null {

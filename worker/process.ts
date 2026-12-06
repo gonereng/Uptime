@@ -115,6 +115,9 @@ export async function cleanup() {
   await sql`delete from sessions where expires_at < now()`;
   await sql`delete from user_tokens where expires_at < now()`;
   await sql`delete from login_challenges where expires_at < now()`;
+  // audit log retention per organization (0 = keep forever)
+  await sql`delete from audit_log a using orgs o where o.id = a.org_id and o.audit_retention_days > 0
+            and a.created_at < now() - make_interval(days => o.audit_retention_days)`;
   if (process.env.REQUIRE_EMAIL_VERIFICATION !== "false") {
     // accounts whose email was never confirmed, with organizations nobody else is in
     await sql.begin(async (tx) => {

@@ -122,3 +122,13 @@ button:disabled { opacity: .6; cursor: default; }
 .notice { border-left: 3px solid var(--warn); padding: 8px 12px; background: rgb(245 158 11 / .08); margin-bottom: 16px; }
 .codes { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; font-size: 15px; line-height: 1.7; columns: 2; max-width: 360px; }
 .qr { background: #fff; padding: 8px; border-radius: 8px; width: 200px; height: 200px; }
+fieldset.level { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 12px; }
+fieldset.level legend { padding: 0 6px; font-weight: 600; }
+.level-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 800px) { .level-grid { grid-template-columns: 1fr; } }
+.timeline-item { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.timeline-item:last-child { border-bottom: none; }
+.timeline-item .when { color: var(--muted); font-size: 12px; white-space: nowrap; min-width: 130px; }
+.oncall-now { font-size: 18px; font-weight: 600; }
+.sev-critical { color: var(--down); }
+.sev-major { color: var(--warn); }

@@ -8,7 +8,7 @@ import { useT } from "./I18nProvider";
 import { SubmitButton } from "./SubmitButton";
 
 /** QR code and confirmation; once confirmed, only the recovery codes are shown. */
-export function TotpSetup({ qr, secret }: { qr: string; secret: string }) {
+export function TotpSetup({ qr, secret, doneHref = "/dashboard/settings/2fa" }: { qr: string; secret: string; doneHref?: string }) {
   const { t } = useT();
   const [state, action] = useActionState<FormState, FormData>(confirmTotpSetup, undefined);
   if (state?.codes) {
@@ -16,7 +16,7 @@ export function TotpSetup({ qr, secret }: { qr: string; secret: string }) {
       <div className="card">
         <p className="ok-text">{state.ok}</p>
         <pre className="codes">{state.codes.join("\n")}</pre>
-        <Link className="button" href="/dashboard/settings/2fa">
+        <Link className="button" href={doneHref}>
           {t("twofa.done")}
         </Link>
       </div>

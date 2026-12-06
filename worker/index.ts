@@ -1,6 +1,7 @@
 import { runCheck } from "../lib/checks";
 import { sql } from "../lib/db";
 import type { Monitor } from "../lib/types";
+import { processEscalations } from "../lib/escalation";
 import { refreshAllPlans } from "../lib/plans";
 import { config } from "./config";
 import { health } from "./health";
@@ -15,7 +16,7 @@ async function claimDue(limit: number): Promise<Monitor[]> {
     update monitors set next_check_at = now() + make_interval(secs => interval_sec), last_checked_at = now()
     where id in (
       select id from monitors
-      where active and type <> 'heartbeat' and status <> 'maintenance' and next_check_at <= now()
+      where active and type not in ('heartbeat', 'external') and status <> 'maintenance' and next_check_at <= now()
       order by next_check_at
       limit ${limit}
       for update skip locked)
@@ -84,6 +85,7 @@ const timers = [
   every(600, "rollup", rollupDailyStats),
   every(3600, "cleanup", cleanup),
   every(600, "plans", refreshAllPlans),
+  every(15, "escalations", processEscalations),
 ];
 
 async function shutdown() {

@@ -6,7 +6,7 @@ import { sql } from "@/lib/db";
 import { formatDay } from "@/lib/format";
 import type { Locale, TFn } from "@/lib/i18n";
 import { getT } from "@/lib/i18n/server";
-import { billingEnabled, PLAN_LIMITS, PLANS, trialDaysLeft, type PlanId } from "@/lib/plans";
+import { billingEnabled, PAID_PLANS, PLAN_LIMITS, PLANS, trialDaysLeft, type PaidPlan, type PlanId } from "@/lib/plans";
 import { priceIdFor, priceInfo, type PriceInfo } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -56,10 +56,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const subscribed = !!b.subscriptionStatus && !["canceled", "incomplete_expired"].includes(b.subscriptionStatus);
   const owner = can(ctx, "owner");
 
-  const prices = {
-    solo: { month: await priceInfo(priceIdFor("solo", "month")), year: await priceInfo(priceIdFor("solo", "year")) },
-    team: { month: await priceInfo(priceIdFor("team", "month")), year: await priceInfo(priceIdFor("team", "year")) },
-  };
+  const prices = Object.fromEntries(
+    await Promise.all(
+      PAID_PLANS.map(async (p) => [p, { month: await priceInfo(priceIdFor(p, "month")), year: await priceInfo(priceIdFor(p, "year")) }] as const),
+    ),
+  ) as Record<PaidPlan, { month: PriceInfo | null; year: PriceInfo | null }>;
   const planName = (p: PlanId) => t(`billing.plan.${p}`);
   const yes = "✓";
   const no = "–";
@@ -140,14 +141,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             <tr>
               <td>{t("billing.monthly")}</td>
               <td>{t("billing.free")}</td>
-              <td>{money(prices.solo.month, locale, t, "month")}</td>
-              <td>{money(prices.team.month, locale, t, "month")}</td>
+              {PAID_PLANS.map((p) => <td key={p}>{money(prices[p].month, locale, t, "month")}</td>)}
             </tr>
             <tr>
               <td>{t("billing.yearly")}</td>
               <td>{t("billing.free")}</td>
-              <td>{money(prices.solo.year, locale, t, "year")}</td>
-              <td>{money(prices.team.year, locale, t, "year")}</td>
+              {PAID_PLANS.map((p) => <td key={p}>{money(prices[p].year, locale, t, "year")}</td>)}
             </tr>
             <tr>
               <td>{t("nav.monitors")}</td>
@@ -155,7 +154,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             </tr>
             <tr>
               <td>{t("billing.interval")}</td>
-              {PLANS.map((p) => <td key={p}>{PLAN_LIMITS[p].minIntervalSec / 60} min</td>)}
+              {PLANS.map((p) => (
+                <td key={p}>{PLAN_LIMITS[p].minIntervalSec >= 60 ? `${PLAN_LIMITS[p].minIntervalSec / 60} min` : `${PLAN_LIMITS[p].minIntervalSec} s`}</td>
+              ))}
             </tr>
             <tr>
               <td>{t("nav.statusPages")}</td>
@@ -177,6 +178,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               <td>{t("sp.subscribers")}</td>
               {PLANS.map((p) => <td key={p}>{PLAN_LIMITS[p].subscribers ? yes : no}</td>)}
             </tr>
+            <tr>
+              <td>{t("billing.enterpriseFeatures")}</td>
+              {PLANS.map((p) => <td key={p}>{PLAN_LIMITS[p].enterprise ? yes : no}</td>)}
+            </tr>
           </tbody>
         </table>
       </div>
@@ -193,6 +198,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 </label>
                 <label className="checkbox">
                   <input type="radio" name="plan" value="team" defaultChecked /> {planName("team")}
+                </label>
+                <label className="checkbox">
+                  <input type="radio" name="plan" value="business" /> {planName("business")}
                 </label>
               </div>
               <div className="field">

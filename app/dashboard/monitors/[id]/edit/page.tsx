@@ -23,6 +23,8 @@ export default async function EditMonitorPage({ params }: { params: Promise<{ id
       <MonitorForm
         channels={channels}
         minInterval={ctx.limits.minIntervalSec}
+        enterprise={ctx.limits.enterprise}
+        policies={await sql<{ id: number; name: string }[]>`select id, name from escalation_policies where org_id = ${ctx.org.id} order by name`}
         initial={{
           id: m.id,
           name: m.name,
@@ -42,6 +44,7 @@ export default async function EditMonitorPage({ params }: { params: Promise<{ id
           intervalSec: m.intervalSec,
           heartbeatGraceSec: m.heartbeatGraceSec,
           channelIds: attached.map((a) => a.channelId),
+          escalationPolicyId: m.escalationPolicyId,
         }}
       />
     </>

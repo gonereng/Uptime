@@ -1,4 +1,4 @@
-export const MONITOR_TYPES = ["http", "keyword", "ping", "port", "ssl", "heartbeat"] as const;
+export const MONITOR_TYPES = ["http", "keyword", "ping", "port", "ssl", "heartbeat", "external"] as const;
 export type MonitorType = (typeof MONITOR_TYPES)[number];
 export type MonitorStatus = "pending" | "up" | "down" | "paused" | "maintenance";
 
@@ -28,6 +28,7 @@ export type Monitor = {
   active: boolean;
   activatedAt: Date;
   pausedByPlan: boolean;
+  escalationPolicyId: number | null;
   status: MonitorStatus;
   consecutiveFailures: number;
   lastCheckedAt: Date | null;
@@ -76,7 +77,17 @@ export type Incident = {
   resolvedAt: Date | null;
   cause: string | null;
   rootCause: string | null;
+  severity: "critical" | "major" | "minor";
+  acknowledgedAt: Date | null;
+  acknowledgedBy: number | null;
+  assigneeId: number | null;
+  summary: string | null;
+  impact: string | null;
+  resolution: string | null;
+  lessons: string | null;
 };
+
+export const SEVERITIES = ["critical", "major", "minor"] as const;
 
 export function monitorTarget(m: Pick<Monitor, "type" | "url" | "hostname" | "port" | "heartbeatToken">): string {
   switch (m.type) {
@@ -91,5 +102,7 @@ export function monitorTarget(m: Pick<Monitor, "type" | "url" | "hostname" | "po
       return m.hostname ?? "";
     case "heartbeat":
       return "Heartbeat";
+    case "external":
+      return "Events API";
   }
 }

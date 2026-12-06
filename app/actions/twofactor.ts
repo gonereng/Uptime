@@ -28,6 +28,7 @@ export async function startTotpSetup() {
   const user = await requireUser();
   await sql`update users set totp_pending_secret = ${sealSecret(generateSecret())} where id = ${user.id} and totp_enabled_at is null`;
   revalidatePath("/dashboard/settings/2fa");
+  revalidatePath("/setup-2fa");
 }
 
 export async function cancelTotpSetup() {
@@ -65,6 +66,9 @@ export async function disableTotp(_: FormState, formData: FormData): Promise<For
   const [u] = await sql<{ passwordHash: string }[]>`select password_hash from users where id = ${user.id}`;
   if (!(await verifyPassword(String(formData.get("password") ?? ""), u.passwordHash))) return { error: t("account.wrongPassword") };
   if (!(await verifySecondFactor(user.id, String(formData.get("code") ?? "")))) return { error: t("twofa.wrongCode") };
+  const [required] = await sql<{ name: string }[]>`
+    select o.name from memberships m join orgs o on o.id = m.org_id where m.user_id = ${user.id} and o.require_2fa limit 1`;
+  if (required) return { error: t("security.cannotDisable", { org: required.name }) };
   await sql`update users set totp_secret = null, totp_pending_secret = null, totp_enabled_at = null, totp_last_step = null
             where id = ${user.id}`;
   await sql`delete from recovery_codes where user_id = ${user.id}`;

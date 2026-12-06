@@ -126,6 +126,23 @@ export default async function MonitorPage({ params, searchParams }: { params: Pr
         </div>
       )}
 
+      {m.type === "external" && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <strong>{t("events.urlTitle")}</strong>
+          <p className="muted small">{t("events.help")}</p>
+          <div className="copy mono">
+            {appUrl}/api/v1/events/{m.heartbeatToken}
+          </div>
+          <div className="copy mono" style={{ marginTop: 8 }}>
+            curl -fsS -X POST -H &quot;Content-Type: application/json&quot; -d &apos;{`{"action":"trigger","summary":"Disk full on db1","severity":"critical"}`}&apos;{" "}
+            {appUrl}/api/v1/events/{m.heartbeatToken}
+          </div>
+          <p className="muted small">
+            {t("events.formats")} <Link href="/dashboard/api">{t("nav.api")}</Link>
+          </p>
+        </div>
+      )}
+
       <div className="grid-4" style={{ marginTop: 16 }}>
         <div className="stat">
           <div className="label">{t("uptime.24h")}</div>

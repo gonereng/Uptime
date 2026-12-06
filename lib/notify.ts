@@ -15,6 +15,10 @@ export type AlertEvent = {
   downtimeSec?: number;
   daysLeft?: number;
   at: Date;
+  /** one-click acknowledge link (down alerts) */
+  ackUrl?: string;
+  /** extra line, e.g. the escalation level */
+  note?: string;
 };
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -29,7 +33,10 @@ export function formatAlert(e: AlertEvent, locale: Locale): { subject: string; t
         emoji: "🔴",
         link,
         subject: t("alert.down.subject", vars),
-        text: t("alert.down.text", { ...vars, reason: e.reason ?? "?" }),
+        text:
+          t("alert.down.text", { ...vars, reason: e.reason ?? "?" }) +
+          (e.ackUrl ? `\n${t("alert.ackLine", { url: e.ackUrl })}` : "") +
+          (e.note ? `\n${e.note}` : ""),
       };
     case "up":
       return {

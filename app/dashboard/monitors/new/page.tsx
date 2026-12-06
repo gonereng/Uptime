@@ -15,6 +15,8 @@ export default async function NewMonitorPage() {
       <MonitorForm
         channels={channels}
         minInterval={ctx.limits.minIntervalSec}
+        enterprise={ctx.limits.enterprise}
+        policies={await sql<{ id: number; name: string }[]>`select id, name from escalation_policies where org_id = ${ctx.org.id} order by name`}
         initial={{
           name: "",
           type: "http",
@@ -33,6 +35,7 @@ export default async function NewMonitorPage() {
           intervalSec: Math.max(300, ctx.limits.minIntervalSec),
           heartbeatGraceSec: 60,
           channelIds: channels.map((c) => c.id),
+          escalationPolicyId: null,
         }}
       />
     </>

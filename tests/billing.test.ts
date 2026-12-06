@@ -10,8 +10,8 @@ test("effective plan follows subscription, then trial, then free", () => {
   assert.equal(computePlan({ plan: "solo", subscriptionStatus: "active", trialEndsAt: future }, now), "solo");
   assert.equal(computePlan({ plan: "team", subscriptionStatus: "past_due", trialEndsAt: null }, now), "team");
   assert.equal(computePlan({ plan: "team", subscriptionStatus: "canceled", trialEndsAt: null }, now), "free");
-  assert.equal(computePlan({ plan: "team", subscriptionStatus: "unpaid", trialEndsAt: future }, now), "team"); // trial still running
-  assert.equal(computePlan({ plan: "free", subscriptionStatus: null, trialEndsAt: future }, now), "team");
+  assert.equal(computePlan({ plan: "team", subscriptionStatus: "unpaid", trialEndsAt: future }, now), "business"); // trial still running
+  assert.equal(computePlan({ plan: "free", subscriptionStatus: null, trialEndsAt: future }, now), "business");
   assert.equal(computePlan({ plan: "free", subscriptionStatus: null, trialEndsAt: past }, now), "free");
   assert.equal(trialDaysLeft({ plan: "free", subscriptionStatus: null, trialEndsAt: future }, now), 4);
   assert.equal(trialDaysLeft({ plan: "solo", subscriptionStatus: "active", trialEndsAt: future }, now), null);

@@ -55,10 +55,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <OrgSwitcher orgs={orgs} current={ctx.org.id} />
         <Link href="/dashboard">{t("nav.monitors")}</Link>
         <Link href="/dashboard/incidents">{t("nav.incidents")}</Link>
+        <Link href="/dashboard/oncall">{t("nav.oncall")}</Link>
+        <Link href="/dashboard/reports">{t("nav.reports")}</Link>
         <Link href="/dashboard/maintenance">{t("nav.maintenance")}</Link>
         <Link href="/dashboard/status-pages">{t("nav.statusPages")}</Link>
         <Link href="/dashboard/channels">{t("nav.channels")}</Link>
         <Link href="/dashboard/team">{t("nav.team")}</Link>
+        {can(ctx, "admin") && <Link href="/dashboard/api">{t("nav.api")}</Link>}
         {can(ctx, "admin") && <Link href="/dashboard/audit">{t("nav.audit")}</Link>}
         {can(ctx, "admin") && billingEnabled() && <Link href="/dashboard/billing">{t("nav.billing")}</Link>}
         <span className="spacer" />

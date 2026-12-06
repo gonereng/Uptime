@@ -2,11 +2,11 @@ import { sql } from "./db";
 import { closeOpenIncident } from "./incidents";
 import { limits as envLimits } from "./limits";
 
-export const PLANS = ["free", "solo", "team"] as const;
+export const PLANS = ["free", "solo", "team", "business"] as const;
 export type PlanId = (typeof PLANS)[number];
 /** "selfhosted": billing is not configured, every org gets the limits from the environment. */
 export type EffectivePlan = PlanId | "selfhosted";
-export const PAID_PLANS = ["solo", "team"] as const;
+export const PAID_PLANS = ["solo", "team", "business"] as const;
 export type PaidPlan = (typeof PAID_PLANS)[number];
 
 export type PlanLimits = {
@@ -17,6 +17,8 @@ export type PlanLimits = {
   customDomain: boolean;
   whiteLabel: boolean;
   subscribers: boolean;
+  /** on-call, escalation policies, API, reports, postmortem action items, org security settings */
+  enterprise: boolean;
 };
 
 const num = (name: string, fallback: number) => {
@@ -25,9 +27,10 @@ const num = (name: string, fallback: number) => {
 };
 
 export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
-  free: { monitors: 10, minIntervalSec: 300, statusPages: 1, members: 1, customDomain: false, whiteLabel: false, subscribers: false },
-  solo: { monitors: 50, minIntervalSec: 60, statusPages: 3, members: 1, customDomain: false, whiteLabel: false, subscribers: false },
-  team: { monitors: 100, minIntervalSec: 60, statusPages: 20, members: 5, customDomain: true, whiteLabel: true, subscribers: true },
+  free: { monitors: 10, minIntervalSec: 300, statusPages: 1, members: 1, customDomain: false, whiteLabel: false, subscribers: false, enterprise: false },
+  solo: { monitors: 50, minIntervalSec: 60, statusPages: 3, members: 1, customDomain: false, whiteLabel: false, subscribers: false, enterprise: false },
+  team: { monitors: 100, minIntervalSec: 60, statusPages: 20, members: 5, customDomain: true, whiteLabel: true, subscribers: true, enterprise: false },
+  business: { monitors: 250, minIntervalSec: 30, statusPages: 50, members: 25, customDomain: true, whiteLabel: true, subscribers: true, enterprise: true },
 };
 
 export const TRIAL_DAYS = num("TRIAL_DAYS", 14);
@@ -44,6 +47,7 @@ export function planLimits(plan: EffectivePlan): PlanLimits {
       customDomain: true,
       whiteLabel: true,
       subscribers: true,
+      enterprise: true,
     };
   }
   return { ...PLAN_LIMITS[plan], minIntervalSec: Math.max(PLAN_LIMITS[plan].minIntervalSec, envLimits.minIntervalSec) };
@@ -65,7 +69,7 @@ export type BillingState = {
 
 export function computePlan(o: BillingState, now = new Date()): PlanId {
   if (o.subscriptionStatus && PAYING.has(o.subscriptionStatus) && o.plan !== "free") return o.plan;
-  if (o.trialEndsAt && o.trialEndsAt > now) return "team";
+  if (o.trialEndsAt && o.trialEndsAt > now) return "business"; // trials get the top plan
   return "free";
 }
 
@@ -120,7 +124,14 @@ export async function enforceLimits(orgId: number, plan: PlanId) {
 }
 
 /** Stored plan ids whose orgs have a feature; with billing disabled every org has every feature. For SQL filters. */
-export function plansWith(feature: "customDomain" | "whiteLabel" | "subscribers"): PlanId[] {
+export function plansWith(feature: "customDomain" | "whiteLabel" | "subscribers" | "enterprise"): PlanId[] {
   return PLANS.filter((p) => !billingEnabled() || PLAN_LIMITS[p][feature]);
 }
 export const subscriberPlans = () => plansWith("subscribers");
+
+/** Thrown when the org's plan lacks a feature; `guarded` turns it into a form error. */
+export class PlanError extends Error {
+  constructor() {
+    super("This feature is not included in your plan.");
+  }
+}
