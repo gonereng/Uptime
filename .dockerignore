@@ -2,4 +2,14 @@ node_modules
 .next
 .git
 .env
+.env.*
+!.env.example
 *.log
+tests
+tsconfig.tsbuildinfo
+Dockerfile
+docker-compose*.yml
+Caddyfile
+README.md
+AGENTS.md
+.claude

@@ -168,8 +168,21 @@ cp .env.example .env    # set DOMAIN, APP_URL, POSTGRES_PASSWORD, SMTP_URL, …
 docker compose up -d --build
 ```
 
-Point the domain's DNS A/AAAA record to the VPS first; Caddy then gets the Let's Encrypt certificate itself.
-Migrations run automatically before the app and worker start.
+Point the domain's DNS A/AAAA record to the VPS first and open ports 80 and 443; Caddy then gets the Let's Encrypt
+certificate itself. Set `APP_SECRET` (e.g. `openssl rand -hex 32`) before the first start: it encrypts 2FA secrets.
+
+| Service | What it does |
+|---|---|
+| `db` | Postgres 16, data in the `db-data` volume, not reachable from outside |
+| `migrate` | applies `migrations/` and exits; `app` and `worker` start only after it succeeded |
+| `app` | Next.js on port 3000 (internal), health check on `/api/health` |
+| `worker` | checks, alerts, escalations, cleanup; finishes running checks on shutdown |
+| `caddy` | HTTPS for `DOMAIN` and for customers' custom status page domains |
+
+`app`, `worker` and `migrate` share one image (`uptime-app`), which runs as a non-root user. Logs are rotated
+(5 × 10 MB per container). Status: `docker compose ps`; logs: `docker compose logs -f worker`.
+
+**Updating:** `git pull && docker compose up -d --build` (new migrations run automatically).
 
 **Backups:** back up the `db-data` volume, e.g. a nightly
 `docker compose exec -T db pg_dump -U uptime uptime | gzip > backup.sql.gz` sent off the server

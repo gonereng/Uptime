@@ -1,3 +1,18 @@
+# Everything on one VPS: Postgres, migrations, web app, worker and Caddy (HTTPS).
+#   cp .env.example .env   # set DOMAIN, APP_URL, POSTGRES_PASSWORD, APP_SECRET, SMTP_URL, legal details
+#   docker compose up -d --build
+# The image is built once and shared by migrate, app and worker.
+
+x-app: &app
+  image: uptime-app:latest
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://uptime:${POSTGRES_PASSWORD}@db:5432/uptime
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
 services:
   db:
     image: postgres:16-alpine
@@ -8,37 +23,40 @@ services:
       POSTGRES_DB: uptime
     volumes:
       - db-data:/var/lib/postgresql/data
+    shm_size: 256mb
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U uptime"]
+      test: ["CMD-SHELL", "pg_isready -U uptime -d uptime"]
       interval: 5s
-      retries: 10
+      timeout: 3s
+      retries: 20
+    logging: *logging
 
   migrate:
-    build: .
-    env_file: .env
-    environment:
-      DATABASE_URL: postgres://uptime:${POSTGRES_PASSWORD}@db:5432/uptime
-    command: ["npm", "run", "migrate"]
+    <<: *app
+    command: ["node", "--import", "tsx", "scripts/migrate.ts"]
+    healthcheck: { disable: true }
+    restart: "no"
     depends_on:
       db: { condition: service_healthy }
 
   app:
-    build: .
+    <<: *app
     restart: unless-stopped
-    env_file: .env
-    environment:
-      DATABASE_URL: postgres://uptime:${POSTGRES_PASSWORD}@db:5432/uptime
     depends_on:
       migrate: { condition: service_completed_successfully }
 
   worker:
-    build: .
+    <<: *app
     restart: unless-stopped
-    env_file: .env
-    environment:
-      DATABASE_URL: postgres://uptime:${POSTGRES_PASSWORD}@db:5432/uptime
-    command: ["npm", "run", "worker"]
+    command: ["node", "--import", "tsx", "worker/index.ts"]
+    # lets running checks finish on shutdown (the worker waits up to 30 s)
     stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "node", "scripts/healthcheck.mjs", "worker"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -48,13 +66,18 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp" # HTTP/3
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-    depends_on: [app]
+      - caddy-config:/config
+    depends_on:
+      app: { condition: service_healthy }
+    logging: *logging
 
 volumes:
   db-data:
   caddy-data:
+  caddy-config:
