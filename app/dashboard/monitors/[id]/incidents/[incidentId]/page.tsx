@@ -4,6 +4,7 @@ import { addActionItem, deleteActionItem, resolveExternal, saveResponse, savePos
 import { addIncidentComment } from "@/app/actions/monitors";
 import { acknowledgeFromDashboard } from "@/app/actions/oncall";
 import { ActionForm } from "@/components/ActionForm";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate, formatDay, formatDuration } from "@/lib/format";
@@ -209,7 +210,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         <>
           {items.length > 0 && (
             <div className="card" style={{ padding: 0 }}>
-              <table>
+              <Table>
                 <tbody>
                   {items.map((a) => (
                     <tr key={a.id}>
@@ -243,7 +244,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
           {editor && (

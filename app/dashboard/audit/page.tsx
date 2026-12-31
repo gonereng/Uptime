@@ -1,5 +1,6 @@
 import { saveOrgSecurity } from "@/app/actions/security";
 import { ActionForm } from "@/components/ActionForm";
+import { Table } from "@/components/Table";
 import { requirePageRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate } from "@/lib/format";
@@ -53,7 +54,7 @@ export default async function AuditPage() {
         {rows.length === 0 ? (
           <div className="empty">{t("audit.empty")}</div>
         ) : (
-          <table>
+          <Table title={2}>
             <thead>
               <tr>
                 <th>{t("audit.when")}</th>
@@ -78,7 +79,7 @@ export default async function AuditPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
     </>

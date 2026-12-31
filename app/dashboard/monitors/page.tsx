@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { acknowledgeFromDashboard } from "@/app/actions/oncall";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatPercent, timeAgo } from "@/lib/format";
@@ -52,7 +53,7 @@ export default async function MonitorsPage() {
 
       {openIncidents.length > 0 && (
         <div className="card flush" style={{ borderColor: "color-mix(in srgb, var(--danger) 40%, var(--border))", marginBottom: 20 }}>
-          <div className="table-wrap"><table>
+          <Table>
             <tbody>
               {openIncidents.map((i) => (
                 <tr key={i.id}>
@@ -81,7 +82,7 @@ export default async function MonitorsPage() {
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </Table>
         </div>
       )}
 
@@ -97,7 +98,7 @@ export default async function MonitorsPage() {
         </div>
       ) : (
         <div className="card flush">
-          <div className="table-wrap"><table>
+          <Table title={1}>
             <thead>
               <tr>
                 <th>{t("common.status")}</th>
@@ -105,7 +106,7 @@ export default async function MonitorsPage() {
                 <th className="hide-md">{t("monitor.form.type")}</th>
                 <th>{t("uptime.24h")}</th>
                 <th>{t("uptime.30d")}</th>
-                <th className="hide-sm">{t("monitors.last30")}</th>
+                <th className="hide-md">{t("monitors.last30")}</th>
                 <th>{t("monitor.response")}</th>
                 <th>{t("monitor.lastCheck")}</th>
               </tr>
@@ -120,19 +121,19 @@ export default async function MonitorsPage() {
                     </td>
                     <td>
                       <Link href={`/dashboard/monitors/${m.id}`}>{m.name}</Link>
-                      <div className="muted small mono">{monitorTarget(m)}</div>
+                      <div className="muted small mono cell-target" title={monitorTarget(m)}>{monitorTarget(m)}</div>
                     </td>
                     <td className="muted hide-md">{t(`monitor.type.${m.type}`)}</td>
                     <td className="num-cell">{formatPercent(uptimePercent(inc, m.createdAt, 1), locale)}</td>
                     <td className="num-cell">{formatPercent(uptimePercent(inc, m.createdAt, 30), locale)}</td>
-                    <td className="hide-sm"><Spark days={dailyBars(inc, m.createdAt, 30)} /></td>
+                    <td className="hide-md"><Spark days={dailyBars(inc, m.createdAt, 30)} /></td>
                     <td className="num-cell">{m.lastResponseMs !== null ? `${m.lastResponseMs} ms` : "–"}</td>
                     <td className="muted">{timeAgo(m.type === "heartbeat" ? m.lastHeartbeatAt : m.lastCheckedAt, locale)}</td>
                   </tr>
                 );
               })}
             </tbody>
-          </table></div>
+          </Table>
         </div>
       )}
     </>

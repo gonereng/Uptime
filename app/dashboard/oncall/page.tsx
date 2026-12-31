@@ -2,6 +2,7 @@ import Link from "next/link";
 import { saveMyChannels } from "@/app/actions/oncall";
 import { ActionForm } from "@/components/ActionForm";
 import { EnterpriseUpsell } from "@/components/EnterpriseUpsell";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate } from "@/lib/format";
@@ -48,7 +49,7 @@ export default async function OncallPage() {
         <div className="card empty">{t("oncall.empty")}</div>
       ) : (
         <div className="card" style={{ padding: 0 }}>
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>{t("oncall.schedule")}</th>
@@ -78,7 +79,7 @@ export default async function OncallPage() {
                 );
               })}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
 
@@ -95,7 +96,7 @@ export default async function OncallPage() {
         <div className="card empty">{t("escalation.empty")}</div>
       ) : (
         <div className="card" style={{ padding: 0 }}>
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>{t("common.name")}</th>
@@ -117,7 +118,7 @@ export default async function OncallPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
 

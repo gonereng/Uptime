@@ -3,6 +3,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { acknowledgeFromDashboard } from "@/app/actions/oncall";
+import { Table } from "@/components/Table";
 import { AreaChart, Ring, Spark } from "@/components/charts";
 import { StatusBadge } from "@/components/StatusBadge";
 import { can, getCtx } from "@/lib/auth";
@@ -394,13 +395,12 @@ export default async function OverviewPage() {
               {editor && <Link className="button" href="/dashboard/monitors/new">{t("monitor.createFirst")}</Link>}
             </div>
           ) : (
-            <div className="table-wrap">
-              <table>
+            <Table>
                 <thead>
                   <tr>
                     <th>{t("common.name")}</th>
                     <th>{t("common.status")}</th>
-                    <th className="hide-sm">{t("monitors.last30")}</th>
+                    <th className="hide-md">{t("monitors.last30")}</th>
                     <th style={{ textAlign: "right" }}>30d</th>
                   </tr>
                 </thead>
@@ -411,17 +411,16 @@ export default async function OverviewPage() {
                       <tr key={m.id}>
                         <td>
                           <Link href={`/dashboard/monitors/${m.id}`}>{m.name}</Link>
-                          <div className="muted small mono" style={{ maxWidth: 210, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{monitorTarget(m)}</div>
+                          <div className="muted small mono cell-target">{monitorTarget(m)}</div>
                         </td>
                         <td><StatusBadge status={m.status} /></td>
-                        <td className="hide-sm"><Spark days={dailyBars(mi, m.createdAt, 30)} /></td>
+                        <td className="hide-md"><Spark days={dailyBars(mi, m.createdAt, 30)} /></td>
                         <td className="num-cell" style={{ textAlign: "right", fontWeight: 600 }}>{formatPercent(uptimePercent(mi, m.createdAt, 30), locale)}</td>
                       </tr>
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
+              </Table>
           )}
         </div>
 

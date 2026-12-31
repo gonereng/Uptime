@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EnterpriseUpsell } from "@/components/EnterpriseUpsell";
+import { Table } from "@/components/Table";
 import { getCtx } from "@/lib/auth";
 import { formatDuration, formatPercent } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
@@ -64,7 +65,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
       <h2>{t("reports.perMonitor")}</h2>
       <div className="card" style={{ padding: 0 }}>
-        <table>
+        <Table>
           <thead>
             <tr>
               <th>{t("monitor.form.name")}</th>
@@ -89,13 +90,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       <h2>{t("reports.load")}</h2>
       <p className="muted small">{t("reports.loadHint")}</p>
       <div className="card" style={{ padding: 0 }}>
-        <table>
+        <Table>
           <thead>
             <tr>
               <th>{t("escalation.users")}</th>
@@ -114,7 +115,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
     </>
   );

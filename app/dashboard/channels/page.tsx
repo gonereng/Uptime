@@ -1,5 +1,6 @@
 import { deleteChannel } from "@/app/actions/channels";
 import { ChannelForm, TestChannelButton } from "@/components/ChannelForm";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { describeChannel } from "@/lib/channels";
 import { sql } from "@/lib/db";
@@ -21,7 +22,7 @@ export default async function ChannelsPage() {
         {channels.length === 0 ? (
           <div className="empty">{t("channel.empty")}</div>
         ) : (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>{t("common.name")}</th>
@@ -54,7 +55,7 @@ export default async function ChannelsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
       {editor && (

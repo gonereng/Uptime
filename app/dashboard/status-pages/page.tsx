@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
@@ -27,7 +28,7 @@ export default async function StatusPagesPage() {
         {pages.length === 0 ? (
           <div className="empty">{t("sp.empty")}</div>
         ) : (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>{t("sp.title")}</th>
@@ -54,7 +55,7 @@ export default async function StatusPagesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
     </>

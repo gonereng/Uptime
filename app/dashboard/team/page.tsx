@@ -1,5 +1,6 @@
 import { changeRole, inviteMember, removeMember, revokeInvite } from "@/app/actions/team";
 import { ActionForm } from "@/components/ActionForm";
+import { Table } from "@/components/Table";
 import { can, getCtx, type Role } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate } from "@/lib/format";
@@ -23,7 +24,7 @@ export default async function TeamPage() {
         {t("team.usage", { used: members.length + invites.length, max: ctx.limits.members, org: ctx.org.name })}
       </p>
       <div className="card" style={{ padding: 0 }}>
-        <table>
+        <Table>
           <thead>
             <tr>
               <th>{t("auth.email")}</th>
@@ -88,7 +89,7 @@ export default async function TeamPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       {admin && (

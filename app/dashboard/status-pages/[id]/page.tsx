@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { deleteStatusPage, removeSubscriber, saveStatusPage } from "@/app/actions/status-pages";
 import { ActionForm } from "@/components/ActionForm";
 import { StatusPageFields } from "@/components/StatusPageFields";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { domainPointsToUs } from "@/lib/dnscheck";
@@ -131,7 +132,7 @@ export default async function EditStatusPage({ params }: { params: Promise<{ id:
         {subscribers.length === 0 ? (
           <div className="empty">{t("sp.noSubscribers")}</div>
         ) : (
-          <table>
+          <Table>
             <tbody>
               {subscribers.map((s) => (
                 <tr key={s.id}>
@@ -153,7 +154,7 @@ export default async function EditStatusPage({ params }: { params: Promise<{ id:
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
     </>

@@ -1,5 +1,6 @@
 import { LegalNotice } from "@/components/LegalNotice";
 import { PublicShell } from "@/components/PublicShell";
+import { Table } from "@/components/Table";
 import { subprocessors } from "@/lib/legal";
 
 export const metadata = { title: "Unterauftragsverarbeiter" };
@@ -11,7 +12,7 @@ export default async function Subprocessors() {
       <h1>Unterauftragsverarbeiter</h1>
       <p>Folgende Unternehmen verarbeiten in unserem Auftrag personenbezogene Daten unserer Kunden:</p>
       <div className="card" style={{ padding: 0 }}>
-        <table>
+        <Table>
           <thead>
             <tr>
               <th>Unternehmen</th>
@@ -28,7 +29,7 @@ export default async function Subprocessors() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
       <p className="muted small">
         Benachrichtigungsdienste (z. B. Slack, Microsoft Teams, Telegram, PagerDuty) werden nur genutzt, wenn Kunden diese

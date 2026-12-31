@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate } from "@/lib/format";
@@ -26,7 +27,7 @@ export default async function IncidentsPage() {
         {incidents.length === 0 ? (
           <div className="empty">{t("si.empty")}</div>
         ) : (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>{t("sp.title")}</th>
@@ -51,7 +52,7 @@ export default async function IncidentsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
     </>

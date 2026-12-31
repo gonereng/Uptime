@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { deleteMonitor, togglePause } from "@/app/actions/monitors";
 import { ResponseChart } from "@/components/ResponseChart";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Table } from "@/components/Table";
 import { UptimeBars } from "@/components/UptimeBars";
 import { can, getCtx } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -204,7 +205,7 @@ export default async function MonitorPage({ params, searchParams }: { params: Pr
         {incidents.length === 0 ? (
           <div className="empty">{t("incident.none")}</div>
         ) : (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>{t("incident.started")}</th>
@@ -233,13 +234,13 @@ export default async function MonitorPage({ params, searchParams }: { params: Pr
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
 
       <h2>{t("monitor.monthly")}</h2>
       <div className="card" style={{ padding: 0 }}>
-        <table>
+        <Table>
           <thead>
             <tr>
               <th>{t("common.month")}</th>
@@ -258,14 +259,14 @@ export default async function MonitorPage({ params, searchParams }: { params: Pr
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       {recentFailures.length > 0 && (
         <>
           <h2>{t("monitor.recentFailures")}</h2>
           <div className="card" style={{ padding: 0 }}>
-            <table>
+            <Table>
               <tbody>
                 {recentFailures.map((f, idx) => (
                   <tr key={idx}>
@@ -274,7 +275,7 @@ export default async function MonitorPage({ params, searchParams }: { params: Pr
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         </>
       )}

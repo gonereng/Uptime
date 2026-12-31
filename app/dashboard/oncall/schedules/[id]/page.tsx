@@ -4,6 +4,7 @@ import { addOverride, deleteOverride, deleteSchedule, saveSchedule } from "@/app
 import { ActionForm } from "@/components/ActionForm";
 import { EnterpriseUpsell } from "@/components/EnterpriseUpsell";
 import { ScheduleFields } from "@/components/OncallFields";
+import { Table } from "@/components/Table";
 import { can, getCtx } from "@/lib/auth";
 import { formatDate, toLocalInput } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
@@ -38,7 +39,7 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
 
       <h2>{t("oncall.upcoming")}</h2>
       <div className="card" style={{ padding: 0 }}>
-        <table>
+        <Table>
           <tbody>
             {shifts.map((sh) => (
               <tr key={sh.start.toISOString()}>
@@ -49,14 +50,14 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       <h2>{t("oncall.overrides")}</h2>
       <p className="muted small">{t("oncall.overridesHint")}</p>
       {s.overrides.length > 0 && (
         <div className="card" style={{ padding: 0 }}>
-          <table>
+          <Table>
             <tbody>
               {s.overrides.map((o) => (
                 <tr key={o.id}>
@@ -78,7 +79,7 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
       {editor && (

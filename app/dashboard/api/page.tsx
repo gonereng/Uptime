@@ -1,6 +1,7 @@
 import { createApiKey, revokeApiKey } from "@/app/actions/apikeys";
 import { ActionForm } from "@/components/ActionForm";
 import { EnterpriseUpsell } from "@/components/EnterpriseUpsell";
+import { Table } from "@/components/Table";
 import { requirePageRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate, timeAgo } from "@/lib/format";
@@ -37,7 +38,7 @@ export default async function ApiPage() {
         <>
           {keys.length > 0 && (
             <div className="card" style={{ padding: 0 }}>
-              <table>
+              <Table>
                 <thead>
                   <tr>
                     <th>{t("api.name")}</th>
@@ -70,7 +71,7 @@ export default async function ApiPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
           <h2>{t("api.newKey")}</h2>
@@ -97,7 +98,7 @@ export default async function ApiPage() {
       <div className="card">
         <p className="small">{t("api.authHelp")}</p>
         <div className="copy mono small">curl -H &quot;Authorization: Bearer uk_…&quot; {appUrl}/api/v1/monitors</div>
-        <table style={{ marginTop: 12 }}>
+        <Table>
           <tbody>
             {ENDPOINTS.map(([method, path, role]) => (
               <tr key={method + path}>
@@ -109,11 +110,11 @@ export default async function ApiPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
         <p className="small" style={{ marginTop: 12 }}>
           {t("api.createExample")}
         </p>
-        <pre className="codes small">{`curl -X POST -H "Authorization: Bearer uk_…" -H "Content-Type: application/json" \\
+        <pre className="codes code-block small">{`curl -X POST -H "Authorization: Bearer uk_…" -H "Content-Type: application/json" \\
   -d '{"name":"Shop","type":"http","url":"https://shop.example.de","interval_sec":60}' \\
   ${appUrl}/api/v1/monitors`}</pre>
       </div>
@@ -132,7 +133,7 @@ export default async function ApiPage() {
             <strong>{t("events.generic")}:</strong>
           </li>
         </ul>
-        <pre className="codes small">{`POST ${appUrl}/api/v1/events/<token>
+        <pre className="codes code-block small">{`POST ${appUrl}/api/v1/events/<token>
 {"action": "trigger", "summary": "Disk full on db1", "severity": "critical"}
 {"action": "resolve"}`}</pre>
         <p className="muted small">{t("events.severityHelp")}</p>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { openPortal, startCheckout } from "@/app/actions/billing";
 import { ActionForm } from "@/components/ActionForm";
+import { Table } from "@/components/Table";
 import { can, requirePageRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDay } from "@/lib/format";
@@ -126,7 +127,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
 
       <h2>{t("billing.plans")}</h2>
       <div className="card" style={{ padding: 0 }}>
-        <table>
+        <Table layout="scroll">
           <thead>
             <tr>
               <th />
@@ -183,7 +184,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               {PLANS.map((p) => <td key={p}>{PLAN_LIMITS[p].enterprise ? yes : no}</td>)}
             </tr>
           </tbody>
-        </table>
+        </Table>
       </div>
 
       {owner && !subscribed && (
