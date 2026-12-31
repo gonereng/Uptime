@@ -29,6 +29,7 @@ COPY --from=build --chown=node:node /app/lib ./lib
 COPY --from=build --chown=node:node /app/worker ./worker
 COPY --from=build --chown=node:node /app/scripts ./scripts
 COPY --from=build --chown=node:node /app/migrations ./migrations
+COPY --from=build --chown=node:node /app/public ./public
 USER node
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini", "--"]

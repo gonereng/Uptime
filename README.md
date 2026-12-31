@@ -123,6 +123,24 @@ While degraded, the dashboard shows a banner. Checks keep running, so real outag
 network is healthy again. Set `WATCHDOG_URL` to a heartbeat check hosted **elsewhere** (for example a free
 healthchecks.io check) so that you are told if the whole server goes down.
 
+## Landing page and design
+
+`/` is a public landing page in German and English (`app/page.tsx`, styles in `app/landing.css`, copy in
+`lib/landing-copy.ts`). Prices come from your Stripe prices; without `STRIPE_SECRET_KEY` the pricing section is
+hidden. Set `LANDING_PAGE=false` to skip it: `/` then redirects to the dashboard or the login page.
+
+The dashboard has a light and a dark theme (toggle in the top bar, stored in the `theme` cookie; without it the
+OS setting applies). Fonts (Inter, Inter Tight, JetBrains Mono, Manrope) are self-hosted from npm packages, so no
+browser request goes to Google.
+
+The screenshots in `public/landing/` come from a demo organization. To recreate it locally:
+
+```bash
+DEMO_PASSWORD=choose-one npm run seed:demo   # creates demo@example.com with "Acme Shop GmbH" and sample data
+```
+
+The script deletes and recreates the demo users and organization; do not run it against production.
+
 ## Architecture
 
 ```

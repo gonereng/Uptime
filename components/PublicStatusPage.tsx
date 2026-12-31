@@ -83,7 +83,7 @@ export async function PublicStatusPage({ page }: { page: PublicPage | undefined 
   if (active.some((i) => i.impact === "critical") || (monitors.length > 0 && down.length === monitors.length)) {
     hero = { cls: "down", text: t("public.majorOutage") };
   } else if (down.length || active.length) {
-    hero = { cls: "partial", text: down.length ? t("public.partialOutage", { n: down.length, total: monitors.length }) : t("public.degraded") };
+    hero = { cls: "partial", text: down.length ? t(down.length === 1 ? "public.partialOutageOne" : "public.partialOutage", { n: down.length, total: monitors.length }) : t("public.degraded") };
   } else if (inMaintenance.length) {
     hero = { cls: "maintenance", text: t("public.underMaintenance") };
   } else {

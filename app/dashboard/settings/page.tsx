@@ -26,7 +26,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </p>
         <div className="row">
           {t("settings.language")}: <strong>{locale === "de" ? "Deutsch" : "English"}</strong>
-          <LanguageSwitch locale={locale} signedIn />
+          <LanguageSwitch locale={locale} signedIn className="secondary small-btn" />
         </div>
       </div>
 
