@@ -1,7 +1,7 @@
-# Everything on one VPS: Postgres, migrations, web app, worker and Caddy (HTTPS).
+# Plain VPS: Postgres, web app, worker and Caddy (HTTPS). For Coolify use docker-compose.coolify.yml.
 #   cp .env.example .env   # set DOMAIN, APP_URL, POSTGRES_PASSWORD, APP_SECRET, SMTP_URL, legal details
 #   docker compose up -d --build
-# The image is built once and shared by migrate, app and worker.
+# The image is built once and shared by app and worker.
 
 x-app: &app
   image: uptime-app:latest
@@ -31,24 +31,18 @@ services:
       retries: 20
     logging: *logging
 
-  migrate:
-    <<: *app
-    command: ["node", "--import", "tsx", "scripts/migrate.ts"]
-    healthcheck: { disable: true }
-    restart: "no"
-    depends_on:
-      db: { condition: service_healthy }
-
   app:
     <<: *app
     restart: unless-stopped
+    # applies pending migrations, then starts the web app
+    command: ["scripts/start.sh", "app"]
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      db: { condition: service_healthy }
 
   worker:
     <<: *app
     restart: unless-stopped
-    command: ["node", "--import", "tsx", "worker/index.ts"]
+    command: ["scripts/start.sh", "worker"]
     # lets running checks finish on shutdown (the worker waits up to 30 s)
     stop_grace_period: 40s
     healthcheck:
@@ -58,7 +52,7 @@ services:
       start_period: 30s
       retries: 3
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      app: { condition: service_healthy }
 
   caddy:
     image: caddy:2-alpine
