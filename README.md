@@ -178,6 +178,8 @@ npm test && npm run typecheck
 Without `SMTP_URL`, emails are printed to the worker log instead of being sent. All emails (invitations,
 subscriber notifications) go through the `email_outbox` table, which the worker sends with retries.
 
+Before opening sign-ups, work through the [go-live checklist](docs/go-live-checklist.md).
+
 ## Deploying on the VPS
 
 ```bash
