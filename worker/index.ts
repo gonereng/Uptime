@@ -6,6 +6,7 @@ import { refreshAllPlans } from "../lib/plans";
 import { config } from "./config";
 import { health } from "./health";
 import { cleanup, evaluateHeartbeats, processOutbox, processResult, rollupDailyStats, syncMaintenance } from "./process";
+import { verifyMail } from "../lib/mail";
 
 let inFlight = 0;
 let stopping = false;
@@ -73,6 +74,7 @@ async function pingWatchdog() {
 
 console.log(`[worker] starting (concurrency ${config.concurrency}, confirm after ${config.confirmChecks} failures)`);
 await health.runCanaries();
+await verifyMail();
 
 const timers = [
   every(1, "tick", tick),
